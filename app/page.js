@@ -11,7 +11,7 @@ export default function Home() {
 
   if (loading) {
     return (
-      <div className="flex min-h-screen flex-col items-center justify-center gap-3 bg-console">
+      <div className="flex min-h-dvh flex-col items-center justify-center gap-3 bg-console">
         <Loader2 className="h-8 w-8 animate-spin text-signal" />
         <p className="font-mono text-sm text-muted-foreground">Chargement de Mecazic…</p>
       </div>

@@ -10,6 +10,7 @@ import { cn } from '@/lib/utils';
 import { Users, Plus, X, AlertTriangle, CheckCircle2, Music, Trash2, Loader2 } from 'lucide-react';
 import { Input } from '@/app/components/ui/input';
 import { Button } from '@/app/components/ui/button';
+import { useConfirm } from '@/app/components/ui/confirm-dialog';
 
 const GROUP_COLORS = [
     { color: '#8B5CF6', label: 'Violet' },
@@ -29,6 +30,7 @@ export default function GroupsPage() {
     const [groupReservations, setGroupReservations] = useState({});
     const [loading, setLoading] = useState(true);
     const isAdmin = profile?.role === 'admin';
+    const { confirm, notice, confirmUi } = useConfirm();
 
     // Create group state
     const [showCreateGroup, setShowCreateGroup] = useState(false);
@@ -186,7 +188,7 @@ export default function GroupsPage() {
                     return;
                 }
                 console.error('Erreur lors de la jonction:', joinError);
-                alert('Erreur lors de la jonction au groupe : ' + joinError.message);
+                await notice({ title: 'Impossible de rejoindre le groupe', description: joinError.message });
                 return;
             }
 
@@ -201,11 +203,18 @@ export default function GroupsPage() {
             await fetchData();
         } catch (err) {
             console.error('Exception handleJoinGroup:', err);
-            alert('Erreur inattendue lors de la jonction au groupe.');
+            await notice({ title: 'Impossible de rejoindre le groupe', description: 'Erreur inattendue — réessaie.' });
         }
     };
 
-    const handleLeaveGroup = async (groupId) => {
+    const handleLeaveGroup = async (groupId, groupName) => {
+        const ok = await confirm({
+            title: `Quitter ${groupName || 'ce groupe'} ?`,
+            description: 'Tu ne pourras plus réserver la salle pour ce groupe (tu peux le rejoindre à nouveau plus tard).',
+            actionLabel: 'Quitter le groupe',
+            destructive: true,
+        });
+        if (!ok) return;
         try {
             const { error: leaveError } = await supabase
                 .from('group_members')
@@ -215,7 +224,7 @@ export default function GroupsPage() {
 
             if (leaveError) {
                 console.error('Erreur leave group:', leaveError);
-                alert('Erreur en quittant le groupe : ' + leaveError.message);
+                await notice({ title: 'Impossible de quitter le groupe', description: leaveError.message });
                 return;
             }
 
@@ -230,18 +239,24 @@ export default function GroupsPage() {
             await fetchData();
         } catch (err) {
             console.error('Exception handleLeaveGroup:', err);
-            alert('Erreur inattendue en quittant le groupe.');
+            await notice({ title: 'Impossible de quitter le groupe', description: 'Erreur inattendue — réessaie.' });
         }
     };
 
-    const handleDeleteGroup = async (groupId) => {
-        if (!confirm("ATTENTION : Cela supprimera définitivement le groupe, ses membres, son répertoire et toutes ses réservations. Continuer ?")) return;
+    const handleDeleteGroup = async (groupId, groupName) => {
+        const ok = await confirm({
+            title: `Supprimer ${groupName || 'ce groupe'} ?`,
+            description: 'Le groupe, ses membres, son répertoire et toutes ses réservations seront définitivement supprimés.',
+            actionLabel: 'Supprimer définitivement',
+            destructive: true,
+        });
+        if (!ok) return;
 
         try {
             const { error } = await supabase.from('groups').delete().eq('id', groupId);
             if (error) {
                 console.error('Erreur suppression groupe:', error);
-                alert('Erreur lors de la suppression du groupe : ' + error.message);
+                await notice({ title: 'La suppression a échoué', description: error.message });
                 return;
             }
 
@@ -250,13 +265,13 @@ export default function GroupsPage() {
             await fetchData();
         } catch (err) {
             console.error('Exception handleDeleteGroup:', err);
-            alert('Erreur inattendue lors de la suppression du groupe.');
+            await notice({ title: 'La suppression a échoué', description: 'Erreur inattendue — réessaie.' });
         }
     };
 
     if (authLoading) {
         return (
-            <div className="flex min-h-screen flex-col items-center justify-center gap-3 bg-console">
+            <div className="flex min-h-dvh flex-col items-center justify-center gap-3 bg-console">
                 <Loader2 className="h-8 w-8 animate-spin text-signal" />
                 <p className="text-sm text-muted-foreground">Chargement…</p>
             </div>
@@ -298,7 +313,7 @@ export default function GroupsPage() {
 
             {/* Message de succès */}
             {createSuccess && (
-                <div className="mb-5 flex items-center gap-2 rounded-lg border border-chart-3/30 bg-chart-3/10 px-4 py-3 text-sm text-chart-3">
+                <div role="status" className="mb-5 flex items-center gap-2 rounded-lg border border-chart-3/30 bg-chart-3/10 px-4 py-3 text-sm text-chart-3">
                     <CheckCircle2 className="h-4 w-4 shrink-0" />
                     {createSuccess}
                 </div>
@@ -313,9 +328,12 @@ export default function GroupsPage() {
 
                     <div className="flex flex-col gap-4">
                         <div className="flex flex-col gap-1.5">
-                            <label className={labelClass}>Nom du groupe *</label>
+                            <label htmlFor="new-group-name" className={labelClass}>Nom du groupe *</label>
                             <Input
+                                id="new-group-name"
+                                name="group-name"
                                 type="text"
+                                autoComplete="off"
                                 placeholder="Ex : Les Amplifiés"
                                 value={newGroupName}
                                 onChange={(e) => setNewGroupName(e.target.value)}
@@ -323,9 +341,12 @@ export default function GroupsPage() {
                         </div>
 
                         <div className="flex flex-col gap-1.5">
-                            <label className={labelClass}>Style musical</label>
+                            <label htmlFor="new-group-desc" className={labelClass}>Style musical</label>
                             <Input
+                                id="new-group-desc"
+                                name="group-style"
                                 type="text"
+                                autoComplete="off"
                                 placeholder="Ex : Rock & Metal"
                                 value={newGroupDesc}
                                 onChange={(e) => setNewGroupDesc(e.target.value)}
@@ -333,15 +354,17 @@ export default function GroupsPage() {
                         </div>
 
                         <div className="flex flex-col gap-1.5">
-                            <label className={labelClass}>Couleur du groupe</label>
-                            <div className="flex flex-wrap gap-2">
+                            <span className={labelClass}>Couleur du groupe</span>
+                            <div className="flex flex-wrap gap-2" role="group" aria-label="Couleur du groupe">
                                 {GROUP_COLORS.map((c) => (
                                     <button
                                         key={c.color}
                                         type="button"
                                         onClick={() => setNewGroupColor(c.color)}
+                                        aria-label={c.label}
+                                        aria-pressed={newGroupColor === c.color}
                                         className={cn(
-                                            'h-10 w-10 rounded-lg ring-2 ring-offset-2 ring-offset-card transition-transform',
+                                            'h-10 w-10 rounded-lg ring-2 ring-offset-2 ring-offset-card transition-transform focus-visible:outline-none focus-visible:ring-cream/70',
                                             newGroupColor === c.color
                                                 ? 'scale-110 ring-cream'
                                                 : 'ring-transparent hover:scale-105'
@@ -354,7 +377,7 @@ export default function GroupsPage() {
                         </div>
 
                         {createError && (
-                            <div className="flex items-center gap-2 rounded-md border border-vu/30 bg-vu/10 px-3 py-2 text-sm text-vu">
+                            <div role="alert" className="flex items-center gap-2 rounded-md border border-vu/30 bg-vu/10 px-3 py-2 text-sm text-vu">
                                 <AlertTriangle className="h-4 w-4 shrink-0" />
                                 {createError}
                             </div>
@@ -365,7 +388,14 @@ export default function GroupsPage() {
                             onClick={handleCreateGroup}
                             disabled={creatingGroup || !newGroupName.trim()}
                         >
-                            {creatingGroup ? <Loader2 className="h-4 w-4 animate-spin" /> : 'Créer et rejoindre le groupe'}
+                            {creatingGroup ? (
+                                <>
+                                    <Loader2 className="h-4 w-4 animate-spin" />
+                                    Création…
+                                </>
+                            ) : (
+                                'Créer et rejoindre le groupe'
+                            )}
                         </Button>
                     </div>
                 </div>
@@ -380,6 +410,10 @@ export default function GroupsPage() {
                     <Users className="h-12 w-12 text-muted-foreground/40" />
                     <h3 className="font-semibold text-cream">Aucun groupe pour le moment</h3>
                     <p className="text-sm text-muted-foreground">Crée le premier groupe de musique.</p>
+                    <Button className="mt-3" onClick={() => setShowCreateGroup(true)}>
+                        <Plus className="h-4 w-4" />
+                        Créer un groupe
+                    </Button>
                 </div>
             ) : (
                 <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-3">
@@ -391,10 +425,9 @@ export default function GroupsPage() {
                         return (
                             <div
                                 key={group.id}
-                                onClick={() => router.push(`/groups/${group.id}`)}
                                 onMouseMove={handleHaloMove}
                                 onMouseLeave={handleHaloLeave}
-                                className="group glass relative cursor-pointer overflow-hidden rounded-xl p-5 transition-all hover:-translate-y-0.5 hover:shadow-xl"
+                                className="group glass relative overflow-hidden rounded-xl p-5 transition-[translate,box-shadow] hover:-translate-y-0.5 hover:shadow-xl focus-within:-translate-y-0.5 focus-within:shadow-xl"
                             >
                                 {/* Halo de la couleur du groupe : son centre suit un peu le curseur
                                     via --mx/--my posées sur ce span (défaut 50%/50% via @property →
@@ -419,7 +452,15 @@ export default function GroupsPage() {
                                     </div>
                                     <div className="min-w-0">
                                         <div className="flex items-center gap-2">
-                                            <span className="truncate font-display text-base font-bold text-cream">{group.name}</span>
+                                            {/* Lien étendu : le nom couvre toute la carte via ::after,
+                                                les boutons d'action repassent au-dessus (z-10). */}
+                                            <button
+                                                type="button"
+                                                onClick={() => router.push(`/groups/${group.id}`)}
+                                                className="min-w-0 truncate text-left font-display text-base font-bold text-cream outline-none after:absolute after:inset-0 after:cursor-pointer after:rounded-xl focus-visible:after:ring-2 focus-visible:after:ring-ring/60"
+                                            >
+                                                {group.name}
+                                            </button>
                                             {isMyGroup && (
                                                 <span
                                                     className="shrink-0 rounded-full px-2 py-0.5 text-[10px] font-semibold text-white"
@@ -446,13 +487,13 @@ export default function GroupsPage() {
                                     </div>
                                 </div>
 
-                                <div className="mt-4 flex gap-2" onClick={(e) => e.stopPropagation()}>
+                                <div className="relative z-10 mt-4 flex gap-2">
                                     {isMyGroup ? (
                                         <Button
                                             variant="outline"
                                             size="sm"
                                             className="flex-1 border-vu/40 text-vu hover:bg-vu/10 hover:text-vu"
-                                            onClick={(e) => { e.stopPropagation(); handleLeaveGroup(group.id); }}
+                                            onClick={() => handleLeaveGroup(group.id, group.name)}
                                         >
                                             Quitter le groupe
                                         </Button>
@@ -461,7 +502,7 @@ export default function GroupsPage() {
                                             variant="secondary"
                                             size="sm"
                                             className="flex-1"
-                                            onClick={(e) => { e.stopPropagation(); handleJoinGroup(group.id); }}
+                                            onClick={() => handleJoinGroup(group.id)}
                                         >
                                             Rejoindre
                                         </Button>
@@ -472,8 +513,9 @@ export default function GroupsPage() {
                                             variant="ghost"
                                             size="icon-sm"
                                             className="text-muted-foreground hover:bg-vu/10 hover:text-vu"
-                                            onClick={(e) => { e.stopPropagation(); handleDeleteGroup(group.id); }}
+                                            onClick={() => handleDeleteGroup(group.id, group.name)}
                                             title="Supprimer définitivement le groupe"
+                                            aria-label={`Supprimer définitivement le groupe ${group.name}`}
                                         >
                                             <Trash2 className="h-4 w-4" />
                                         </Button>
@@ -484,6 +526,7 @@ export default function GroupsPage() {
                     })}
                 </div>
             )}
+            {confirmUi}
         </AppShell>
     );
 }

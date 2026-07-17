@@ -101,7 +101,7 @@ export default function MiniPlayer() {
     };
 
     return (
-        <div className="glass-rail animate-in slide-in-from-bottom-2 fixed bottom-14 left-0 right-0 z-50 flex items-center gap-3 border-t border-white/10 px-3 py-2 duration-300 md:bottom-0 md:left-[260px] md:px-5">
+        <div className="glass-rail animate-in slide-in-from-bottom-2 fixed bottom-[calc(3.5rem+env(safe-area-inset-bottom))] left-0 right-0 z-50 flex items-center gap-3 border-t border-white/10 px-3 py-2 duration-300 md:bottom-0 md:left-[260px] md:px-5">
             {/* Vignette vidéo (visible = conforme CGU YouTube) */}
             <div className="relative h-12 w-20 shrink-0 overflow-hidden rounded-md bg-black">
                 <div ref={frameRef} className="pointer-events-none h-full w-full" />

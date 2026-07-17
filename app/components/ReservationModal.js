@@ -176,16 +176,18 @@ export default function ReservationModal({ slot, onClose, onCreated }) {
                     ) : (
                         <div className="flex gap-3">
                             <div className="flex flex-1 flex-col gap-1.5">
-                                <label className={labelClass}>Date</label>
+                                <label htmlFor="resa-date" className={labelClass}>Date</label>
                                 <DateField
+                                    id="resa-date"
                                     value={activeDate}
                                     onChange={setCustomDate}
                                     required
                                 />
                             </div>
                             <div className="flex flex-1 flex-col gap-1.5">
-                                <label className={labelClass}>Heure de début</label>
+                                <label htmlFor="resa-time" className={labelClass}>Heure de début</label>
                                 <TimeField
+                                    id="resa-time"
                                     value={activeTime}
                                     onChange={setCustomTime}
                                     required
@@ -197,7 +199,7 @@ export default function ReservationModal({ slot, onClose, onCreated }) {
                     {/* Groupe */}
                     {profile?.groups?.length > 0 && (
                         <div className="flex flex-col gap-1.5">
-                            <label className={labelClass}>Groupe</label>
+                            <label htmlFor="resa-group" className={labelClass}>Groupe</label>
                             {profile.groups.length === 1 ? (
                                 <span
                                     className="w-fit rounded-full px-3 py-1 text-sm font-semibold text-white"
@@ -207,6 +209,7 @@ export default function ReservationModal({ slot, onClose, onCreated }) {
                                 </span>
                             ) : (
                                 <select
+                                    id="resa-group"
                                     className="h-9 w-full rounded-md border border-input bg-transparent px-3 text-sm text-cream outline-none transition-[color,box-shadow] focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50"
                                     value={selectedGroupId}
                                     onChange={(e) => setSelectedGroupId(e.target.value)}
@@ -224,9 +227,11 @@ export default function ReservationModal({ slot, onClose, onCreated }) {
 
                     {/* Titre */}
                     <div className="flex flex-col gap-1.5">
-                        <label className={labelClass}>Titre</label>
+                        <label htmlFor="resa-title" className={labelClass}>Titre</label>
                         <Input
+                            id="resa-title"
                             type="text"
+                            autoComplete="off"
                             value={title}
                             onChange={(e) => setTitle(e.target.value)}
                             placeholder="Ex : Répétition concert"
@@ -236,13 +241,14 @@ export default function ReservationModal({ slot, onClose, onCreated }) {
 
                     {/* Durée */}
                     <div className="flex flex-col gap-1.5">
-                        <label className={labelClass}>Durée</label>
-                        <div className="grid grid-cols-4 gap-2">
+                        <span className={labelClass}>Durée</span>
+                        <div className="grid grid-cols-4 gap-2" role="group" aria-label="Durée de la réservation">
                             {durations.map((d) => (
                                 <button
                                     key={d.value}
                                     type="button"
                                     onClick={() => setDuration(d.value)}
+                                    aria-pressed={duration === d.value}
                                     className={cn(
                                         'rounded-md border py-2 text-sm font-semibold transition-colors',
                                         duration === d.value
@@ -257,7 +263,7 @@ export default function ReservationModal({ slot, onClose, onCreated }) {
                     </div>
 
                     {error && (
-                        <div className="flex items-center gap-2 rounded-md border border-vu/30 bg-vu/10 px-3 py-2 text-sm text-vu">
+                        <div role="alert" className="flex items-center gap-2 rounded-md border border-vu/30 bg-vu/10 px-3 py-2 text-sm text-vu">
                             <AlertCircle className="h-4 w-4 shrink-0" />
                             <span>{error}</span>
                         </div>

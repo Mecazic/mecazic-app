@@ -39,14 +39,15 @@ export default function LoginPage() {
                 await signIn(email, password);
             }
         } catch (err) {
-            if (err.message.includes('Invalid login')) {
+            const msg = err?.message || '';
+            if (msg.includes('Invalid login')) {
                 setError('Email ou mot de passe incorrect.');
-            } else if (err.message.includes('already registered')) {
+            } else if (msg.includes('already registered')) {
                 setError('Cet email est déjà utilisé.');
-            } else if (err.message.includes('Email not confirmed')) {
+            } else if (msg.includes('Email not confirmed')) {
                 setError('Confirme ton email avant de te connecter (regarde ta boîte mail).');
             } else {
-                setError(err.message);
+                setError(msg || 'Une erreur est survenue. Réessaie.');
             }
         } finally {
             setLoading(false);
@@ -54,7 +55,7 @@ export default function LoginPage() {
     };
 
     return (
-        <div className="relative flex min-h-screen items-center justify-center bg-console px-4 py-10">
+        <div className="relative flex min-h-dvh items-center justify-center bg-console px-4 py-10">
             <div className="console-fx pointer-events-none fixed inset-0" aria-hidden="true" />
             <div className="relative z-10 w-full max-w-sm">
                 {/* Marque : témoin VU + nom */}
@@ -77,11 +78,15 @@ export default function LoginPage() {
                     <form className="flex flex-col gap-4" onSubmit={handleSubmit}>
                         {isRegister && (
                             <div className="flex flex-col gap-1.5">
-                                <label className="font-medium text-[11px] uppercase tracking-wider text-muted-foreground">
+                                <label htmlFor="login-username" className="font-medium text-[11px] uppercase tracking-wider text-muted-foreground">
                                     Nom / Pseudo
                                 </label>
                                 <Input
+                                    id="login-username"
+                                    name="username"
                                     type="text"
+                                    autoComplete="nickname"
+                                    spellCheck={false}
                                     placeholder="Ex : Jean-Pierre"
                                     value={username}
                                     onChange={(e) => setUsername(e.target.value)}
@@ -91,11 +96,15 @@ export default function LoginPage() {
                         )}
 
                         <div className="flex flex-col gap-1.5">
-                            <label className="font-medium text-[11px] uppercase tracking-wider text-muted-foreground">
+                            <label htmlFor="login-email" className="font-medium text-[11px] uppercase tracking-wider text-muted-foreground">
                                 Email
                             </label>
                             <Input
+                                id="login-email"
+                                name="email"
                                 type="email"
+                                autoComplete="email"
+                                spellCheck={false}
                                 placeholder="ton.email@supmeca.fr"
                                 value={email}
                                 onChange={(e) => setEmail(e.target.value)}
@@ -104,11 +113,14 @@ export default function LoginPage() {
                         </div>
 
                         <div className="flex flex-col gap-1.5">
-                            <label className="font-medium text-[11px] uppercase tracking-wider text-muted-foreground">
+                            <label htmlFor="login-password" className="font-medium text-[11px] uppercase tracking-wider text-muted-foreground">
                                 Mot de passe
                             </label>
                             <Input
+                                id="login-password"
+                                name="password"
                                 type="password"
+                                autoComplete={isRegister ? 'new-password' : 'current-password'}
                                 placeholder="••••••••"
                                 value={password}
                                 onChange={(e) => setPassword(e.target.value)}
@@ -118,14 +130,14 @@ export default function LoginPage() {
                         </div>
 
                         {error && (
-                            <div className="flex items-center gap-2 rounded-md border border-vu/30 bg-vu/10 px-3 py-2 text-sm text-vu">
+                            <div role="alert" className="flex items-center gap-2 rounded-md border border-vu/30 bg-vu/10 px-3 py-2 text-sm text-vu">
                                 <AlertCircle className="h-4 w-4 shrink-0" />
                                 <span>{error}</span>
                             </div>
                         )}
 
                         {success && (
-                            <div className="flex items-center gap-2 rounded-md border border-chart-3/30 bg-chart-3/10 px-3 py-2 text-sm text-chart-3">
+                            <div role="status" className="flex items-center gap-2 rounded-md border border-chart-3/30 bg-chart-3/10 px-3 py-2 text-sm text-chart-3">
                                 <CheckCircle2 className="h-4 w-4 shrink-0" />
                                 <span>{success}</span>
                             </div>
@@ -133,7 +145,10 @@ export default function LoginPage() {
 
                         <Button type="submit" disabled={loading} className="mt-1 w-full">
                             {loading ? (
-                                <Loader2 className="h-4 w-4 animate-spin" />
+                                <>
+                                    <Loader2 className="h-4 w-4 animate-spin" />
+                                    {isRegister ? 'Création…' : 'Connexion…'}
+                                </>
                             ) : isRegister ? (
                                 'Créer mon compte'
                             ) : (

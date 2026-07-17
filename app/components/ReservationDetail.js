@@ -6,24 +6,36 @@ import { useAuth } from '@/app/contexts/AuthContext';
 import { Tag, Users, CalendarDays, Clock, User, Trash2 } from 'lucide-react';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/app/components/ui/dialog';
 import { Button } from '@/app/components/ui/button';
+import { useConfirm } from '@/app/components/ui/confirm-dialog';
 
 export default function ReservationDetail({ reservation, onClose, onDeleted }) {
     const { user, profile } = useAuth();
     const [loading, setLoading] = useState(false);
+    const [deleteError, setDeleteError] = useState('');
+    const { confirm, confirmUi } = useConfirm();
 
     const isAdmin = profile?.role === 'admin';
     const canDelete = isAdmin || user?.id === reservation.user_id;
 
     const handleDelete = async () => {
-        if (!confirm('Supprimer cette réservation ?')) return;
+        const ok = await confirm({
+            title: 'Supprimer cette réservation ?',
+            description: 'Le créneau sera libéré pour les autres groupes.',
+            actionLabel: 'Supprimer',
+            destructive: true,
+        });
+        if (!ok) return;
 
         setLoading(true);
+        setDeleteError('');
         const { error } = await supabase
             .from('reservations')
             .delete()
             .eq('id', reservation.id);
 
-        if (!error) {
+        if (error) {
+            setDeleteError(error.message || 'La suppression a échoué — réessaie.');
+        } else {
             onDeleted();
         }
         setLoading(false);
@@ -90,6 +102,12 @@ export default function ReservationDetail({ reservation, onClose, onDeleted }) {
                     </Row>
                 </div>
 
+                {deleteError && (
+                    <div role="alert" className="rounded-md border border-vu/30 bg-vu/10 px-3 py-2 text-sm text-vu">
+                        {deleteError}
+                    </div>
+                )}
+
                 <div className="mt-2 flex justify-end gap-2">
                     <Button variant="outline" onClick={onClose}>Fermer</Button>
                     {canDelete && (
@@ -99,6 +117,7 @@ export default function ReservationDetail({ reservation, onClose, onDeleted }) {
                         </Button>
                     )}
                 </div>
+                {confirmUi}
             </DialogContent>
         </Dialog>
     );

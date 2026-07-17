@@ -6,6 +6,7 @@ import { useAuth } from '@/app/contexts/AuthContext';
 import { Trash2, Pencil, ExternalLink, Music } from 'lucide-react';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/app/components/ui/dialog';
 import { Button } from '@/app/components/ui/button';
+import { useConfirm } from '@/app/components/ui/confirm-dialog';
 import ChordSheet from '@/app/components/ChordSheet';
 
 export default function SongDetailsModal({ song, onClose, onUpdated, canEdit }) {
@@ -14,6 +15,7 @@ export default function SongDetailsModal({ song, onClose, onUpdated, canEdit }) 
     const [saving, setSaving] = useState(false);
     const { profile } = useAuth();
     const isAdmin = profile?.role === 'admin';
+    const { confirm, notice, confirmUi } = useConfirm();
 
     const handleSaveLyrics = async () => {
         setSaving(true);
@@ -34,7 +36,13 @@ export default function SongDetailsModal({ song, onClose, onUpdated, canEdit }) 
     };
 
     const handleDelete = async () => {
-        if (!window.confirm(`Es-tu sûr de vouloir supprimer "${song.title}" du répertoire ?`)) return;
+        const ok = await confirm({
+            title: `Supprimer « ${song.title} » ?`,
+            description: 'Le morceau sera retiré du répertoire du groupe.',
+            actionLabel: 'Supprimer',
+            destructive: true,
+        });
+        if (!ok) return;
 
         try {
             const { error } = await supabase
@@ -47,6 +55,7 @@ export default function SongDetailsModal({ song, onClose, onUpdated, canEdit }) 
             if (onUpdated) onUpdated();
         } catch (err) {
             console.error(err);
+            await notice({ title: 'La suppression a échoué', description: err.message || 'Réessaie.' });
         }
     };
 
@@ -195,6 +204,7 @@ export default function SongDetailsModal({ song, onClose, onUpdated, canEdit }) 
                         )}
                     </div>
                 </div>
+                {confirmUi}
             </DialogContent>
         </Dialog>
     );

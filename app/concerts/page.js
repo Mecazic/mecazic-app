@@ -10,6 +10,7 @@ import ConcertModal from '@/app/components/ConcertModal';
 import { cn } from '@/lib/utils';
 import { Mic2, Plus, MapPin, Users, Clock, Pencil, Trash2, Loader2 } from 'lucide-react';
 import { Button } from '@/app/components/ui/button';
+import { useConfirm } from '@/app/components/ui/confirm-dialog';
 
 export default function ConcertsPage() {
     const { user, profile, groups, loading: authLoading } = useAuth();
@@ -20,6 +21,7 @@ export default function ConcertsPage() {
     const [selectedConcert, setSelectedConcert] = useState(null);
     const [editConcert, setEditConcert] = useState(null);
     const isAdmin = profile?.role === 'admin';
+    const { confirm, notice, confirmUi } = useConfirm();
 
     useEffect(() => {
         if (user) fetchConcerts();
@@ -60,25 +62,31 @@ export default function ConcertsPage() {
     };
 
     const handleDelete = async (concertId) => {
-        if (!confirm('Supprimer ce concert et tous ses passages ?')) return;
+        const ok = await confirm({
+            title: 'Supprimer ce concert ?',
+            description: 'Le concert et tous ses passages seront définitivement supprimés.',
+            actionLabel: 'Supprimer',
+            destructive: true,
+        });
+        if (!ok) return;
         try {
             const { error } = await supabase.from('concerts').delete().eq('id', concertId);
             if (error) {
                 console.error('Erreur suppression concert:', error);
-                alert('Erreur lors de la suppression du concert : ' + error.message);
+                await notice({ title: 'La suppression a échoué', description: error.message });
                 return;
             }
             if (selectedConcert?.id === concertId) setSelectedConcert(null);
             fetchConcerts();
         } catch (err) {
             console.error('Exception handleDelete concert:', err);
-            alert('Erreur inattendue lors de la suppression du concert.');
+            await notice({ title: 'La suppression a échoué', description: 'Erreur inattendue — réessaie.' });
         }
     };
 
     if (authLoading) {
         return (
-            <div className="flex min-h-screen flex-col items-center justify-center gap-3 bg-console">
+            <div className="flex min-h-dvh flex-col items-center justify-center gap-3 bg-console">
                 <Loader2 className="h-8 w-8 animate-spin text-signal" />
                 <p className="text-sm text-muted-foreground">Chargement…</p>
             </div>
@@ -106,10 +114,9 @@ export default function ConcertsPage() {
         const d = new Date(concert.date + 'T00:00:00');
         return (
             <div
-                onClick={() => setSelectedConcert(concert)}
                 className={cn(
-                    'group glass relative flex cursor-pointer gap-4 rounded-xl p-5 transition-all hover:-translate-y-0.5 hover:shadow-xl',
-                    past && 'opacity-60 hover:opacity-90'
+                    'group glass relative flex gap-4 rounded-xl p-5 transition-[translate,box-shadow,opacity] hover:-translate-y-0.5 hover:shadow-xl focus-within:-translate-y-0.5 focus-within:shadow-xl',
+                    past && 'opacity-60 hover:opacity-90 focus-within:opacity-90'
                 )}
             >
                 {/* Bloc date */}
@@ -127,7 +134,18 @@ export default function ConcertsPage() {
 
                 {/* Corps */}
                 <div className="min-w-0 flex-1">
-                    <h3 className="truncate font-display text-base font-bold text-cream">{concert.name}</h3>
+                    {/* Lien étendu : le titre est un vrai bouton (clavier OK) dont la
+                        zone cliquable couvre toute la carte via ::after ; les actions
+                        repassent au-dessus avec z-10. */}
+                    <h3 className="truncate font-display text-base font-bold text-cream">
+                        <button
+                            type="button"
+                            onClick={() => setSelectedConcert(concert)}
+                            className="text-left outline-none after:absolute after:inset-0 after:cursor-pointer after:rounded-xl focus-visible:after:ring-2 focus-visible:after:ring-ring/60"
+                        >
+                            {concert.name}
+                        </button>
+                    </h3>
                     {concert.location && (
                         <div className="mt-0.5 flex items-center gap-1 text-xs text-muted-foreground">
                             <MapPin className="h-3 w-3 shrink-0" />{concert.location}
@@ -155,19 +173,21 @@ export default function ConcertsPage() {
                     )}
                 </div>
 
-                {/* Actions */}
+                {/* Actions — visibles au survol, au focus clavier et sur tactile */}
                 {!past && (
-                    <div className="absolute right-3 top-3 flex gap-1 opacity-0 transition-opacity group-hover:opacity-100">
+                    <div className="absolute right-3 top-3 z-10 flex gap-1 opacity-0 transition-opacity group-hover:opacity-100 focus-within:opacity-100 max-md:opacity-100">
                         <button
-                            className="flex h-7 w-7 items-center justify-center rounded-md bg-panel text-muted-foreground transition-colors hover:text-cream"
-                            onClick={(e) => { e.stopPropagation(); setEditConcert(concert); setShowCreateModal(true); }}
+                            className="flex h-8 w-8 items-center justify-center rounded-md bg-panel text-muted-foreground transition-colors hover:text-cream focus-visible:ring-2 focus-visible:ring-ring/60"
+                            onClick={() => { setEditConcert(concert); setShowCreateModal(true); }}
                             title="Modifier"
+                            aria-label={`Modifier le concert ${concert.name}`}
                         ><Pencil className="h-3.5 w-3.5" /></button>
                         {isAdmin && (
                             <button
-                                className="flex h-7 w-7 items-center justify-center rounded-md bg-panel text-muted-foreground transition-colors hover:text-vu"
-                                onClick={(e) => { e.stopPropagation(); handleDelete(concert.id); }}
+                                className="flex h-8 w-8 items-center justify-center rounded-md bg-panel text-muted-foreground transition-colors hover:text-vu focus-visible:ring-2 focus-visible:ring-ring/60"
+                                onClick={() => handleDelete(concert.id)}
                                 title="Supprimer"
+                                aria-label={`Supprimer le concert ${concert.name}`}
                             ><Trash2 className="h-3.5 w-3.5" /></button>
                         )}
                     </div>
@@ -209,6 +229,10 @@ export default function ConcertsPage() {
                             <Mic2 className="h-12 w-12 text-muted-foreground/40" />
                             <h3 className="font-semibold text-cream">Aucun concert organisé</h3>
                             <p className="text-sm text-muted-foreground">Crée ton premier concert pour commencer à planifier.</p>
+                            <Button className="mt-3" onClick={() => { setEditConcert(null); setShowCreateModal(true); }}>
+                                <Plus className="h-4 w-4" />
+                                Nouveau concert
+                            </Button>
                         </div>
                     ) : (
                         <>
@@ -244,6 +268,7 @@ export default function ConcertsPage() {
                 </>
             )}
 
+            {confirmUi}
             {showCreateModal && (
                 <ConcertModal
                     concert={editConcert}

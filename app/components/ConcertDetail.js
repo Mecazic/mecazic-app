@@ -10,6 +10,7 @@ import {
     Pencil, Trash2, Loader2, Music, MessageSquare, Mic2,
 } from 'lucide-react';
 import { Button } from '@/app/components/ui/button';
+import { useConfirm } from '@/app/components/ui/confirm-dialog';
 
 export default function ConcertDetail({ concert, onBack, onRefresh, groups, user, profile }) {
     const [sets, setSets] = useState([]);
@@ -22,6 +23,7 @@ export default function ConcertDetail({ concert, onBack, onRefresh, groups, user
     const [editSong, setEditSong] = useState(null);
     const [activeSongSetId, setActiveSongSetId] = useState(null);
     const isAdmin = profile?.role === 'admin';
+    const { confirm, notice, confirmUi } = useConfirm();
 
     useEffect(() => {
         fetchSets();
@@ -60,35 +62,47 @@ export default function ConcertDetail({ concert, onBack, onRefresh, groups, user
     };
 
     const handleDeleteSet = async (setId) => {
-        if (!confirm('Supprimer ce passage et toutes ses chansons ?')) return;
+        const ok = await confirm({
+            title: 'Supprimer ce passage ?',
+            description: 'Le passage et toutes ses chansons seront supprimés du programme.',
+            actionLabel: 'Supprimer',
+            destructive: true,
+        });
+        if (!ok) return;
         try {
             const { error } = await supabase.from('concert_sets').delete().eq('id', setId);
             if (error) {
                 console.error('Erreur suppression set:', error);
-                alert('Erreur lors de la suppression du passage : ' + error.message);
+                await notice({ title: 'La suppression a échoué', description: error.message });
                 return;
             }
             fetchSets();
             onRefresh();
         } catch (err) {
             console.error('Exception handleDeleteSet:', err);
-            alert('Erreur inattendue lors de la suppression du passage.');
+            await notice({ title: 'La suppression a échoué', description: 'Erreur inattendue — réessaie.' });
         }
     };
 
     const handleDeleteSong = async (songId) => {
-        if (!confirm('Supprimer cette chanson ?')) return;
+        const ok = await confirm({
+            title: 'Supprimer cette chanson ?',
+            description: 'Elle sera retirée de la setlist.',
+            actionLabel: 'Supprimer',
+            destructive: true,
+        });
+        if (!ok) return;
         try {
             const { error } = await supabase.from('set_songs').delete().eq('id', songId);
             if (error) {
                 console.error('Erreur suppression chanson:', error);
-                alert('Erreur lors de la suppression de la chanson : ' + error.message);
+                await notice({ title: 'La suppression a échoué', description: error.message });
                 return;
             }
             fetchSets();
         } catch (err) {
             console.error('Exception handleDeleteSong:', err);
-            alert('Erreur inattendue lors de la suppression de la chanson.');
+            await notice({ title: 'La suppression a échoué', description: 'Erreur inattendue — réessaie.' });
         }
     };
 
@@ -286,9 +300,19 @@ export default function ConcertDetail({ concert, onBack, onRefresh, groups, user
                                         {/* Contenu */}
                                         <div className="min-w-0 flex-1 pb-4">
                                             <div
-                                                className="cursor-pointer rounded-md border border-border bg-panel p-3 transition-colors hover:border-border/80"
+                                                className="cursor-pointer rounded-md border border-border bg-panel p-3 transition-colors hover:border-border/80 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/60"
                                                 style={{ borderLeftColor: color, borderLeftWidth: '3px' }}
                                                 onClick={() => setExpandedSet(isExpanded ? null : set.id)}
+                                                onKeyDown={(e) => {
+                                                    if ((e.key === 'Enter' || e.key === ' ') && e.target === e.currentTarget) {
+                                                        e.preventDefault();
+                                                        setExpandedSet(isExpanded ? null : set.id);
+                                                    }
+                                                }}
+                                                role="button"
+                                                tabIndex={0}
+                                                aria-expanded={isExpanded}
+                                                aria-label={`${isExpanded ? 'Replier' : 'Déployer'} la setlist de ${set.groups?.name || 'ce passage'}`}
                                             >
                                                 <div className="flex items-center justify-between gap-3">
                                                     <div className="flex min-w-0 items-center gap-3">
@@ -317,12 +341,14 @@ export default function ConcertDetail({ concert, onBack, onRefresh, groups, user
                                                             onClick={(e) => { e.stopPropagation(); handleMoveSet(set.id, -1); }}
                                                             disabled={index === 0}
                                                             title="Monter"
+                                                            aria-label="Monter le passage"
                                                         ><ChevronUp className="h-4 w-4" /></button>
                                                         <button
                                                             className={iconBtn}
                                                             onClick={(e) => { e.stopPropagation(); handleMoveSet(set.id, 1); }}
                                                             disabled={index === sets.length - 1}
                                                             title="Descendre"
+                                                            aria-label="Descendre le passage"
                                                         ><ChevronDown className="h-4 w-4" /></button>
                                                         <button
                                                             className={iconBtn}
@@ -332,12 +358,14 @@ export default function ConcertDetail({ concert, onBack, onRefresh, groups, user
                                                                 setShowSetModal(true);
                                                             }}
                                                             title="Modifier"
+                                                            aria-label="Modifier le passage"
                                                         ><Pencil className="h-3.5 w-3.5" /></button>
                                                         {isAdmin && (
                                                             <button
                                                                 className={cn(iconBtn, 'hover:text-vu')}
                                                                 onClick={(e) => { e.stopPropagation(); handleDeleteSet(set.id); }}
                                                                 title="Supprimer"
+                                                                aria-label="Supprimer le passage"
                                                             ><Trash2 className="h-3.5 w-3.5" /></button>
                                                         )}
                                                         <ChevronDown
@@ -418,16 +446,20 @@ export default function ConcertDetail({ concert, onBack, onRefresh, groups, user
                                                                     <div className="shrink-0 font-mono text-sm font-semibold text-muted-foreground">
                                                                         {formatDuration(song.duration_seconds)}
                                                                     </div>
-                                                                    <div className="flex shrink-0 gap-0.5 opacity-0 transition-opacity group-hover:opacity-100">
+                                                                    <div className="flex shrink-0 gap-0.5 opacity-0 transition-opacity group-hover:opacity-100 focus-within:opacity-100 max-md:opacity-100">
                                                                         <button
                                                                             className={iconBtn}
                                                                             onClick={() => handleMoveSong(set.id, song.id, -1)}
                                                                             disabled={songIdx === 0}
+                                                                            title="Monter"
+                                                                            aria-label={`Monter ${song.title}`}
                                                                         ><ChevronUp className="h-4 w-4" /></button>
                                                                         <button
                                                                             className={iconBtn}
                                                                             onClick={() => handleMoveSong(set.id, song.id, 1)}
                                                                             disabled={songIdx === setSongs.length - 1}
+                                                                            title="Descendre"
+                                                                            aria-label={`Descendre ${song.title}`}
                                                                         ><ChevronDown className="h-4 w-4" /></button>
                                                                         <button
                                                                             className={iconBtn}
@@ -436,12 +468,15 @@ export default function ConcertDetail({ concert, onBack, onRefresh, groups, user
                                                                                 setEditSong(song);
                                                                                 setShowSongModal(true);
                                                                             }}
+                                                                            title="Modifier"
+                                                                            aria-label={`Modifier ${song.title}`}
                                                                         ><Pencil className="h-3.5 w-3.5" /></button>
                                                                         {isAdmin && (
                                                                             <button
                                                                                 className={cn(iconBtn, 'hover:text-vu')}
                                                                                 onClick={() => handleDeleteSong(song.id)}
                                                                                 title="Supprimer la chanson"
+                                                                                aria-label={`Supprimer ${song.title}`}
                                                                             ><Trash2 className="h-3.5 w-3.5" /></button>
                                                                         )}
                                                                     </div>
@@ -472,6 +507,7 @@ export default function ConcertDetail({ concert, onBack, onRefresh, groups, user
                 />
             )}
 
+            {confirmUi}
             {showSongModal && (
                 <SongModal
                     setId={activeSongSetId}

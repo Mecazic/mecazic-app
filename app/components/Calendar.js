@@ -3,7 +3,7 @@
 import { Fragment, useState, useEffect, useCallback } from 'react';
 import { supabase } from '@/lib/supabase';
 import { useAuth } from '@/app/contexts/AuthContext';
-import { ChevronLeft, ChevronRight, Plus } from 'lucide-react';
+import { ChevronLeft, ChevronRight, Plus, Loader2 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { Button } from '@/app/components/ui/button';
 import ReservationModal from './ReservationModal';
@@ -174,11 +174,12 @@ export default function Calendar() {
                     <p className="mt-0.5 text-xs font-medium uppercase tracking-wider text-muted-foreground">{weekLabel}</p>
                 </div>
                 <div className="flex items-center gap-2">
-                    <Button variant="ghost" size="icon-sm" className="glass-control transition hover:bg-transparent hover:brightness-110 active:scale-[0.9]" onClick={() => navigateWeek(-1)} aria-label="Semaine précédente">
+                    {loading && <Loader2 className="h-4 w-4 animate-spin text-muted-foreground" aria-label="Chargement des réservations" />}
+                    <Button variant="ghost" size="icon-sm" className="glass-control transition hover:bg-transparent hover:brightness-110 active:scale-[0.96]" onClick={() => navigateWeek(-1)} aria-label="Semaine précédente">
                         <ChevronLeft />
                     </Button>
-                    <Button variant="ghost" size="sm" className="glass-control transition hover:bg-transparent hover:brightness-110 active:scale-[0.95]" onClick={goToToday}>Aujourd&apos;hui</Button>
-                    <Button variant="ghost" size="icon-sm" className="glass-control transition hover:bg-transparent hover:brightness-110 active:scale-[0.9]" onClick={() => navigateWeek(1)} aria-label="Semaine suivante">
+                    <Button variant="ghost" size="sm" className="glass-control transition hover:bg-transparent hover:brightness-110 active:scale-[0.96]" onClick={goToToday}>Aujourd&apos;hui</Button>
+                    <Button variant="ghost" size="icon-sm" className="glass-control transition hover:bg-transparent hover:brightness-110 active:scale-[0.96]" onClick={() => navigateWeek(1)} aria-label="Semaine suivante">
                         <ChevronRight />
                     </Button>
                     <Button size="sm" className="ml-1" onClick={() => { setSelectedSlot(null); setShowModal(true); }}>
@@ -193,20 +194,21 @@ export default function Calendar() {
                 </div>
             )}
 
-            {/* Arrangement multipiste */}
-            <div className="glass-deep animate-in fade-in slide-in-from-bottom-1 overflow-hidden rounded-xl duration-500">
+            {/* Arrangement multipiste — scrollable horizontalement sur mobile
+                (7 colonnes écrasées sinon), pleine largeur dès md. */}
+            <div className="glass-deep animate-in fade-in slide-in-from-bottom-1 overflow-x-auto overflow-y-hidden rounded-xl duration-500">
                 {/* La clé sur la semaine force le remontage → rejoue le glissement
                     directionnel à chaque changement de semaine (scrub multipiste). */}
                 <div
                     key={formatDate(currentWeekStart)}
                     className={cn(
-                        'grid grid-cols-[56px_repeat(7,minmax(0,1fr))] animate-in fade-in duration-[250ms] ease-out',
+                        'grid min-w-[760px] grid-cols-[56px_repeat(7,minmax(0,1fr))] animate-in fade-in duration-[250ms] ease-out md:min-w-0',
                         slideDir === 'right' && 'slide-in-from-right-12',
                         slideDir === 'left' && 'slide-in-from-left-12'
                     )}
                 >
-                    {/* Coin de la réglette */}
-                    <div className="ruler border-b border-r border-border" />
+                    {/* Coin de la réglette (sticky : reste visible au scroll mobile) */}
+                    <div className="ruler sticky left-0 z-30 border-b border-r border-border" />
                     {days.map((day, i) => (
                         <div key={i} className={cn('border-b border-border px-1 py-2 text-center', isToday(day) && 'shadow-[inset_2px_0_0_var(--signal)]')}>
                             <div className={cn('text-[10px] font-medium uppercase tracking-[0.12em]', isToday(day) ? 'text-signal' : 'text-muted-foreground')}>
@@ -222,7 +224,7 @@ export default function Calendar() {
                     {/* Lignes horaires */}
                     {hours.map((hour) => (
                         <Fragment key={hour}>
-                            <div className="ruler flex min-h-[60px] items-start justify-end border-b border-border px-2 pt-1 font-mono text-[11px] tracking-tight text-muted-foreground">
+                            <div className="ruler sticky left-0 z-30 flex min-h-[60px] items-start justify-end border-b border-border px-2 pt-1 font-mono text-[11px] tracking-tight text-muted-foreground">
                                 {String(hour).padStart(2, '0')}:00
                             </div>
                             {days.map((day, dayIdx) => {
@@ -267,7 +269,7 @@ export default function Calendar() {
                                                     key={r.id}
                                                     onClick={(e) => handleReservationClick(e, r)}
                                                     className={cn(
-                                                        'group/clip absolute inset-x-0.5 z-10 flex flex-col overflow-hidden rounded-sm border-l-[3px] px-1.5 py-1 text-left transition-all hover:z-30 hover:brightness-110 hover:ring-1 hover:ring-cream/25',
+                                                        'group/clip absolute inset-x-0.5 z-10 flex flex-col overflow-hidden rounded-sm border-l-[3px] px-1.5 py-1 text-left transition-[height,filter,box-shadow,opacity] hover:z-30 hover:brightness-110 hover:ring-1 hover:ring-cream/25',
                                                         // Révélation intentionnelle des clips quand les données arrivent
                                                         // (sinon ils « poppent » après le slide de la grille).
                                                         !loading && 'animate-in fade-in slide-in-from-bottom-1 duration-200',

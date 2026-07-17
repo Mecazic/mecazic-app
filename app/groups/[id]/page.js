@@ -20,6 +20,7 @@ import { Button } from '@/app/components/ui/button';
 import { ImageUpload } from '@/app/components/ui/image-upload';
 import { usePlayer } from '@/app/contexts/PlayerContext';
 import { youtubeId } from '@/lib/youtube';
+import { useConfirm } from '@/app/components/ui/confirm-dialog';
 
 const GROUP_COLORS = [
     { color: '#8B5CF6', label: 'Violet' },
@@ -55,6 +56,7 @@ export default function GroupPage() {
     const [editBanner, setEditBanner] = useState('');
     const [editError, setEditError] = useState('');
     const [saving, setSaving] = useState(false);
+    const { confirm, notice, confirmUi } = useConfirm();
 
     const fetchAll = useCallback(async () => {
         if (!id) return;
@@ -88,7 +90,7 @@ export default function GroupPage() {
 
     if (authLoading) {
         return (
-            <div className="flex min-h-screen flex-col items-center justify-center gap-3 bg-console">
+            <div className="flex min-h-dvh flex-col items-center justify-center gap-3 bg-console">
                 <Loader2 className="h-8 w-8 animate-spin text-signal" />
                 <p className="text-sm text-muted-foreground">Chargement…</p>
             </div>
@@ -109,7 +111,7 @@ export default function GroupPage() {
                 .from('group_members')
                 .insert({ user_id: user.id, group_id: id, role: 'member' });
             if (error && error.code !== '23505') {
-                alert('Erreur en rejoignant le groupe : ' + error.message);
+                await notice({ title: 'Impossible de rejoindre le groupe', description: error.message });
                 return;
             }
             await supabase.from('profiles').update({ group_id: id }).eq('id', user.id);
@@ -121,6 +123,13 @@ export default function GroupPage() {
     };
 
     const handleLeave = async () => {
+        const ok = await confirm({
+            title: `Quitter ${group?.name || 'ce groupe'} ?`,
+            description: 'Tu ne pourras plus réserver la salle pour ce groupe (tu peux le rejoindre à nouveau plus tard).',
+            actionLabel: 'Quitter le groupe',
+            destructive: true,
+        });
+        if (!ok) return;
         try {
             const { error } = await supabase
                 .from('group_members')
@@ -128,7 +137,7 @@ export default function GroupPage() {
                 .eq('user_id', user.id)
                 .eq('group_id', id);
             if (error) {
-                alert('Erreur en quittant le groupe : ' + error.message);
+                await notice({ title: 'Impossible de quitter le groupe', description: error.message });
                 return;
             }
             if (profile?.group_id === id) {
@@ -173,17 +182,23 @@ export default function GroupPage() {
     };
 
     const handleDeleteSong = async (song) => {
-        if (!confirm(`Supprimer « ${song.title} » du répertoire ?`)) return;
+        const ok = await confirm({
+            title: `Supprimer « ${song.title} » ?`,
+            description: 'Le morceau sera retiré du répertoire du groupe.',
+            actionLabel: 'Supprimer',
+            destructive: true,
+        });
+        if (!ok) return;
         try {
             const { error } = await supabase.from('group_repertoire').delete().eq('id', song.id);
             if (error) {
-                alert('Erreur lors de la suppression : ' + error.message);
+                await notice({ title: 'La suppression a échoué', description: error.message });
                 return;
             }
             fetchAll();
         } catch (err) {
             console.error('Exception handleDeleteSong:', err);
-            alert('Erreur inattendue lors de la suppression.');
+            await notice({ title: 'La suppression a échoué', description: 'Erreur inattendue — réessaie.' });
         }
     };
 
@@ -374,7 +389,16 @@ export default function GroupPage() {
                                                 <tr
                                                     key={song.id}
                                                     onClick={() => setSelectedSong(song)}
-                                                    className="cursor-pointer border-b border-border/60 transition-colors last:border-0 hover:bg-panel/60"
+                                                    onKeyDown={(e) => {
+                                                        if (e.key === 'Enter' || e.key === ' ') {
+                                                            e.preventDefault();
+                                                            setSelectedSong(song);
+                                                        }
+                                                    }}
+                                                    tabIndex={0}
+                                                    role="button"
+                                                    aria-label={`Voir les détails de ${song.title}`}
+                                                    className="cursor-pointer border-b border-border/60 transition-colors last:border-0 hover:bg-panel/60 focus-visible:bg-panel/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring/60"
                                                 >
                                                     <td className="px-3 py-2.5 text-sm font-semibold text-cream">{song.title}</td>
                                                     <td className="px-3 py-2.5 text-sm text-muted-foreground">{song.artist}</td>
@@ -386,27 +410,31 @@ export default function GroupPage() {
                                                                     type="button"
                                                                     onClick={(e) => { e.stopPropagation(); play({ videoId: youtubeId(song.youtube_url), title: song.title, artist: song.artist }); }}
                                                                     title="Jouer dans l'app"
-                                                                    className="text-muted-foreground transition-colors hover:text-signal"
+                                                                    aria-label={`Jouer ${song.title} dans l'app`}
+                                                                    className="flex h-8 w-8 items-center justify-center rounded-md text-muted-foreground transition-colors hover:text-signal"
                                                                 ><Play className="h-4 w-4" /></button>
                                                             ) : (
                                                                 <a
                                                                     href={`https://www.youtube.com/results?search_query=${encodeURIComponent(`${song.artist} ${song.title}`)}`}
                                                                     target="_blank" rel="noopener noreferrer" title="Chercher sur YouTube"
-                                                                    className="text-muted-foreground transition-colors hover:text-vu"
+                                                                    aria-label={`Chercher ${song.title} sur YouTube`}
+                                                                    className="flex h-8 w-8 items-center justify-center rounded-md text-muted-foreground transition-colors hover:text-vu"
                                                                 ><Play className="h-4 w-4" /></a>
                                                             )}
                                                             <a
                                                                 href={`https://www.songsterr.com/a/wa/bestMatchForQueryString?s=${encodeURIComponent(song.title)}&a=${encodeURIComponent(song.artist)}`}
                                                                 target="_blank" rel="noopener noreferrer" title="Tablatures Songsterr"
-                                                                className="text-muted-foreground transition-colors hover:text-signal"
+                                                                aria-label={`Tablatures de ${song.title} sur Songsterr`}
+                                                                className="flex h-8 w-8 items-center justify-center rounded-md text-muted-foreground transition-colors hover:text-signal"
                                                             ><Guitar className="h-4 w-4" /></a>
-                                                            {song.lyrics && <FileText className="h-4 w-4 text-muted-foreground/60" title="Paroles disponibles" />}
+                                                            {song.lyrics && <FileText className="h-4 w-4 text-muted-foreground/60" title="Paroles disponibles" aria-label="Paroles disponibles" />}
                                                             {canEdit && (
                                                                 <button
                                                                     type="button"
                                                                     onClick={(e) => { e.stopPropagation(); handleDeleteSong(song); }}
                                                                     title="Supprimer du répertoire"
-                                                                    className="text-muted-foreground transition-colors hover:text-vu"
+                                                                    aria-label={`Supprimer ${song.title} du répertoire`}
+                                                                    className="flex h-8 w-8 items-center justify-center rounded-md text-muted-foreground transition-colors hover:text-vu"
                                                                 ><Trash2 className="h-4 w-4" /></button>
                                                             )}
                                                         </div>
@@ -469,31 +497,37 @@ export default function GroupPage() {
                                     <ImageUpload groupId={id} kind="banner" value={editBanner} onChange={setEditBanner} label="Bannière" />
                                     <ImageUpload groupId={id} kind="avatar" value={editAvatar} onChange={setEditAvatar} label="Photo du groupe" />
                                     <div className="flex flex-col gap-1.5">
-                                        <label className={labelClass}>Nom du groupe *</label>
+                                        <label htmlFor="edit-group-name" className={labelClass}>Nom du groupe *</label>
                                         <Input
+                                            id="edit-group-name"
                                             type="text"
+                                            autoComplete="off"
                                             value={editName}
                                             onChange={(e) => setEditName(e.target.value)}
                                         />
                                     </div>
                                     <div className="flex flex-col gap-1.5">
-                                        <label className={labelClass}>Style musical</label>
+                                        <label htmlFor="edit-group-desc" className={labelClass}>Style musical</label>
                                         <Input
+                                            id="edit-group-desc"
                                             type="text"
+                                            autoComplete="off"
                                             value={editDesc}
                                             onChange={(e) => setEditDesc(e.target.value)}
                                         />
                                     </div>
                                     <div className="flex flex-col gap-1.5">
-                                        <label className={labelClass}>Couleur</label>
-                                        <div className="flex flex-wrap gap-2">
+                                        <span className={labelClass}>Couleur</span>
+                                        <div className="flex flex-wrap gap-2" role="group" aria-label="Couleur du groupe">
                                             {GROUP_COLORS.map((c) => (
                                                 <button
                                                     key={c.color}
                                                     type="button"
                                                     onClick={() => setEditColor(c.color)}
+                                                    aria-label={c.label}
+                                                    aria-pressed={editColor === c.color}
                                                     className={cn(
-                                                        'h-9 w-9 rounded-lg ring-2 ring-offset-2 ring-offset-card transition-transform',
+                                                        'h-9 w-9 rounded-lg ring-2 ring-offset-2 ring-offset-card transition-transform focus-visible:outline-none focus-visible:ring-cream/70',
                                                         editColor === c.color ? 'scale-110 ring-cream' : 'ring-transparent hover:scale-105'
                                                     )}
                                                     style={{ backgroundColor: c.color }}
@@ -503,7 +537,7 @@ export default function GroupPage() {
                                         </div>
                                     </div>
                                     {editError && (
-                                        <div className="flex items-center gap-2 rounded-md border border-vu/30 bg-vu/10 px-3 py-2 text-sm text-vu">
+                                        <div role="alert" className="flex items-center gap-2 rounded-md border border-vu/30 bg-vu/10 px-3 py-2 text-sm text-vu">
                                             <AlertTriangle className="h-4 w-4 shrink-0" />
                                             {editError}
                                         </div>
@@ -511,7 +545,14 @@ export default function GroupPage() {
                                     <div className="mt-2 flex justify-end gap-2">
                                         <Button variant="outline" onClick={() => setShowEdit(false)}>Annuler</Button>
                                         <Button onClick={handleSaveEdit} disabled={saving || !editName.trim()}>
-                                            {saving ? <Loader2 className="h-4 w-4 animate-spin" /> : 'Enregistrer'}
+                                            {saving ? (
+                                                <>
+                                                    <Loader2 className="h-4 w-4 animate-spin" />
+                                                    Enregistrement…
+                                                </>
+                                            ) : (
+                                                'Enregistrer'
+                                            )}
                                         </Button>
                                     </div>
                                 </div>
@@ -535,6 +576,7 @@ export default function GroupPage() {
                             onUpdated={() => fetchAll()}
                         />
                     )}
+                    {confirmUi}
                 </>
             )}
         </AppShell>
