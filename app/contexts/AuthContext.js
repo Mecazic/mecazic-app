@@ -1,56 +1,83 @@
 'use client';
 
-import { createContext, useContext, useEffect, useState } from 'react';
+import { createContext, useContext, useEffect, useRef, useState } from 'react';
 import { supabase } from '@/lib/supabase';
 
 const AuthContext = createContext({});
+
+// L'écran de chargement ne doit JAMAIS être infini : au-delà de ce délai,
+// on affiche l'app (ou le login) même si l'auth n'a pas répondu.
+const BOOT_TIMEOUT_MS = 8000;
 
 export function AuthProvider({ children }) {
     const [user, setUser] = useState(null);
     const [profile, setProfile] = useState(null);
     const [groups, setGroups] = useState([]);
     const [loading, setLoading] = useState(true);
+    // Évite le double fetch du profil (boot + INITIAL_SESSION du listener)
+    const profileLoadedFor = useRef(null);
 
     useEffect(() => {
-        const getSession = async () => {
+        let cancelled = false;
+
+        // Filet de sécurité : si getSession() pend (verrou multi-onglets,
+        // réseau mort, Supabase gelé), on sort quand même du spinner.
+        const watchdog = setTimeout(() => setLoading(false), BOOT_TIMEOUT_MS);
+
+        const loadProfile = (userId, { force = false } = {}) => {
+            if (!force && profileLoadedFor.current === userId) return;
+            profileLoadedFor.current = userId;
+            fetchProfile(userId).catch(() => {
+                profileLoadedFor.current = null;
+            });
+        };
+
+        const boot = async () => {
             try {
                 const { data: { session }, error } = await supabase.auth.getSession();
                 if (error) throw error;
-                if (session?.user) {
+                if (!cancelled && session?.user) {
                     setUser(session.user);
-                    await fetchProfile(session.user.id);
+                    // Non bloquant : l'UI s'affiche sans attendre le profil
+                    loadProfile(session.user.id);
                 }
             } catch (err) {
                 console.error("Auth init error:", err);
             } finally {
-                setLoading(false);
+                if (!cancelled) setLoading(false);
             }
         };
 
-        getSession();
+        boot();
 
+        // ⚠️ Le callback ne doit être ni async ni appeler supabase directement :
+        // il s'exécute pendant que le client auth tient son verrou interne, et un
+        // appel supabase imbriqué (fetchProfile → .from() → getSession) attend ce
+        // même verrou → deadlock → chargement infini. D'où le setTimeout(0) qui
+        // reporte l'appel après libération du verrou (pattern officiel Supabase).
         const { data: { subscription } } = supabase.auth.onAuthStateChange(
-            async (event, session) => {
-                try {
-                    if (session?.user) {
-                        setUser(session.user);
-                        // Only re-fetch profile on sign-in or if user changed, not on TOKEN_REFRESHED
-                        if (event === 'SIGNED_IN' || event === 'USER_UPDATED') {
-                            await fetchProfile(session.user.id);
-                        }
-                    } else {
-                        setUser(null);
-                        setProfile(null);
+            (event, session) => {
+                if (session?.user) {
+                    setUser(session.user);
+                    setLoading(false);
+                    if (event === 'SIGNED_IN' || event === 'USER_UPDATED' || event === 'INITIAL_SESSION') {
+                        setTimeout(() => loadProfile(session.user.id, { force: event === 'USER_UPDATED' }), 0);
                     }
-                } catch (err) {
-                    console.error("Erreur dans onAuthStateChange:", err);
+                } else if (event !== 'INITIAL_SESSION') {
+                    setUser(null);
+                    setProfile(null);
+                    profileLoadedFor.current = null;
                 }
             }
         );
 
         fetchGroups();
 
-        return () => subscription?.unsubscribe();
+        return () => {
+            cancelled = true;
+            clearTimeout(watchdog);
+            subscription?.unsubscribe();
+        };
     }, []);
 
     const fetchProfile = async (userId) => {
