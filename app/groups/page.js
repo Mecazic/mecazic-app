@@ -479,7 +479,7 @@ export default function GroupsPage() {
                                 <div className="mt-4 flex gap-6 border-t border-border pt-4">
                                     <div className="flex flex-col">
                                         <span className="font-mono text-lg font-bold text-cream">{members.length}</span>
-                                        <span className="text-[10px] font-medium uppercase tracking-wider text-muted-foreground">Membres</span>
+                                        <span className="text-[10px] font-medium uppercase tracking-wider text-muted-foreground">{members.length > 1 ? 'Membres' : 'Membre'}</span>
                                     </div>
                                     <div className="flex flex-col">
                                         <span className="font-mono text-lg font-bold text-cream">{upcomingCount}</span>

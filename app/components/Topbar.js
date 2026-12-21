@@ -75,8 +75,10 @@ export default function Topbar() {
         ? `${days3[now.getDay()]} ${String(now.getDate()).padStart(2, '0')}.${String(now.getMonth() + 1).padStart(2, '0')} · ${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}:${String(now.getSeconds()).padStart(2, '0')}`
         : '';
 
+    // z-40 : au-dessus de la réglette horaire du calendrier (sticky z-30),
+    // qui sinon recouvre la recherche au scroll. Reste sous les modales (z-50).
     return (
-        <div className="pointer-events-none sticky top-0 z-30 -mx-4 mb-6 flex items-center gap-4 bg-gradient-to-b from-console via-console/70 to-transparent px-4 pb-6 pt-4 md:-mx-8 md:px-8">
+        <div className="pointer-events-none sticky top-0 z-40 -mx-4 mb-6 flex items-center gap-4 bg-gradient-to-b from-console via-console/70 to-transparent px-4 pb-6 pt-4 md:-mx-8 md:px-8">
             <div
                 className="pointer-events-auto relative w-full max-w-xl"
                 // Ne ferme le menu que si le focus SORT du bloc recherche — permet

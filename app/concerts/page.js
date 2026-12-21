@@ -106,7 +106,9 @@ export default function ConcertsPage() {
         return (sets || []).reduce((sum, s) => sum + (s.duration_minutes || 0), 0);
     };
 
-    const upcomingConcerts = concerts.filter(c => isUpcoming(c.date));
+    // La requête trie du plus récent au plus ancien (bon ordre pour « Passés ») ;
+    // « À venir » doit montrer le prochain concert en premier.
+    const upcomingConcerts = concerts.filter(c => isUpcoming(c.date)).sort((a, b) => a.date.localeCompare(b.date));
     const pastConcerts = concerts.filter(c => !isUpcoming(c.date));
 
     const ConcertCard = ({ concert, past }) => {

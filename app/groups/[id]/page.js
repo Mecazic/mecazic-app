@@ -249,7 +249,9 @@ export default function GroupPage() {
                                 <div className="h-full w-full" style={{ background: `linear-gradient(120deg, ${group.color}55 0%, ${group.color}22 45%, var(--card) 100%)` }} />
                             )}
                         </div>
-                        <div className="-mt-11 flex flex-wrap items-end gap-4 px-6 pb-6">
+                        {/* relative : sans ça, la bannière (bloc positionné) est peinte
+                            par-dessus cette rangée qui remonte sur elle (-mt-11) et masque le nom. */}
+                        <div className="relative -mt-11 flex flex-wrap items-end gap-4 px-6 pb-6">
                             <div
                                 className="flex h-20 w-20 shrink-0 items-center justify-center overflow-hidden rounded-lg border shadow-md backdrop-blur"
                                 style={{ backgroundColor: group.color + '30', color: group.color, borderColor: group.color + '60' }}

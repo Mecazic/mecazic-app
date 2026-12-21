@@ -110,6 +110,13 @@ export default function ReservationModal({ slot, onClose, onCreated }) {
                 return;
             }
 
+            // Le calendrier n'affiche que 8h-23h : un créneau avant 8h serait invisible
+            if (newStart < 8 * 60) {
+                setError('La salle ouvre à 8h00.');
+                setLoading(false);
+                return;
+            }
+
             // Check end time doesn't exceed 23:00
             if (newEnd > 23 * 60) {
                 setError('La réservation ne peut pas dépasser 23h00.');

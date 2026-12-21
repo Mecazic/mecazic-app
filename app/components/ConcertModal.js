@@ -19,7 +19,8 @@ export default function ConcertModal({ concert, onClose, onSaved, userId }) {
     const handleSubmit = async (e) => {
         e.preventDefault();
         if (!name.trim() || !date) {
-            setError('Le nom et la date sont obligatoires.');
+            // date vide aussi quand la saisie est impossible (ex. 31/02)
+            setError('Indique un nom et une date valide (JJ/MM/AAAA).');
             return;
         }
 

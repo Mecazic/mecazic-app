@@ -291,12 +291,21 @@ export default function Calendar() {
                                                         style={{ color }}
                                                         aria-hidden="true"
                                                     />
-                                                    <span className="flex items-center gap-1 truncate text-[11px] font-semibold leading-tight text-cream">
+                                                    {/* Créneau court au repos : une seule ligne lisible (groupe + heure).
+                                                        Le détail complet apparaît au survol, quand le clip se déploie. */}
+                                                    {isShort && (
+                                                        <span className="flex items-center gap-1 truncate text-[10px] font-semibold leading-tight text-cream group-hover/clip:hidden">
+                                                            <span className="h-1.5 w-1.5 shrink-0 rounded-full" style={{ backgroundColor: color }} />
+                                                            <span className="truncate">{r.groups?.name || r.title}</span>
+                                                            <span className="ml-auto shrink-0 font-mono font-normal text-cream/75 tabular-nums">{r.start_time.slice(0, 5)}</span>
+                                                        </span>
+                                                    )}
+                                                    <span className={cn('flex items-center gap-1 truncate text-[11px] font-semibold leading-tight text-cream', isShort && 'hidden group-hover/clip:flex')}>
                                                         <span className="h-1.5 w-1.5 shrink-0 rounded-full" style={{ backgroundColor: color }} />
                                                         <span className="truncate">{r.title}</span>
                                                     </span>
-                                                    <span className="truncate text-[10px] leading-tight text-cream/60">{r.groups?.name}</span>
-                                                    <span className="relative mt-auto font-mono text-[10px] text-cream/75 tabular-nums">
+                                                    <span className={cn('truncate text-[10px] leading-tight text-cream/60', isShort && 'hidden group-hover/clip:block')}>{r.groups?.name}</span>
+                                                    <span className={cn('relative mt-auto font-mono text-[10px] text-cream/75 tabular-nums', isShort && 'hidden group-hover/clip:block')}>
                                                         {r.start_time.slice(0, 5)}–{getEndTime(r.start_time, r.duration)}
                                                     </span>
                                                 </button>
