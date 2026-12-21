@@ -48,10 +48,34 @@ npm run dev
 
 L'app tourne sur [http://localhost:3000](http://localhost:3000).
 
+## Base de données
+
+La structure de la base vit dans **un seul endroit** : `supabase/migrations/`. Chaque fichier est une étape, appliquée dans l'ordre de son numéro (date). Pour changer la base, on ajoute un nouveau fichier ; on ne modifie jamais un fichier déjà appliqué.
+
+| Fichier | Rôle |
+|---------|------|
+| `supabase/migrations/` | Tables, règles de sécurité (RLS), droits, stockage photos |
+| `supabase/seed.sql` | Données de démo, **local uniquement** |
+| `supabase/config.toml` | Réglages du Supabase local (Docker) |
+
+Projet en ligne : `xuokfvfwgwosclzkchrx` (région EU). Son historique des migrations est tenu dans `supabase_migrations.schema_migrations`.
+
+Appliquer une nouvelle migration sur le projet en ligne (après `npx supabase login`) :
+
+```bash
+npx supabase db query --remote=<project-ref> -f supabase/migrations/<fichier>.sql
+```
+
+puis l'inscrire dans l'historique :
+
+```sql
+INSERT INTO supabase_migrations.schema_migrations (version, name) VALUES ('<numéro>', '<nom>');
+```
+
 ## Setup Supabase (nouveau projet)
 
 1. Créer un projet sur [supabase.com](https://supabase.com/dashboard) (région EU conseillée)
-2. **SQL Editor** → coller le contenu de `supabase-schema.sql` → Run
+2. **SQL Editor** → coller et exécuter **dans l'ordre** chaque fichier de `supabase/migrations/`
 3. **Project Settings → API Keys** : copier l'URL du projet et la clé `anon public` dans `.env.local` :
    ```
    NEXT_PUBLIC_SUPABASE_URL=https://xxxx.supabase.co
