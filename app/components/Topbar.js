@@ -6,6 +6,7 @@ import { supabase } from '@/lib/supabase';
 import { useAuth } from '@/app/contexts/AuthContext';
 import { Search, Mic2, Music } from 'lucide-react';
 import Avatar from './Avatar';
+import { BorderBeam } from 'border-beam';
 
 const days3 = ['DIM', 'LUN', 'MAR', 'MER', 'JEU', 'VEN', 'SAM'];
 
@@ -83,17 +84,27 @@ export default function Topbar() {
                 onBlur={(e) => { if (!e.currentTarget.contains(e.relatedTarget)) setOpen(false); }}
             >
                 <Search className="pointer-events-none absolute left-3.5 top-1/2 z-10 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
-                <input
-                    type="text"
-                    aria-label="Rechercher un groupe, un concert ou un morceau"
-                    spellCheck={false}
-                    placeholder="Rechercher un groupe, un concert, un morceau…"
-                    value={query}
-                    onChange={(e) => { setQuery(e.target.value); setOpen(true); }}
-                    onFocus={() => setOpen(true)}
-                    onKeyDown={(e) => { if (e.key === 'Escape') { setOpen(false); setQuery(''); } }}
-                    className="glass-float w-full rounded-full py-2.5 pl-10 pr-4 text-sm text-cream outline-none transition-[color,background-color,border-color,box-shadow] placeholder:text-muted-foreground focus:border-signal/60 focus:ring-2 focus:ring-signal/30"
-                />
+                {/* Le wrapper BorderBeam pose overflow:hidden : le verre (ombre
+                    portée) et l'état focus vivent donc sur LUI, pas sur l'input,
+                    sinon ils seraient clipés. */}
+                <BorderBeam
+                    size="md"
+                    colorVariant="sunset"
+                    borderRadius={9999}
+                    className="glass-float rounded-full transition-[border-color,box-shadow] focus-within:border-signal/60 focus-within:ring-2 focus-within:ring-signal/30"
+                >
+                    <input
+                        type="text"
+                        aria-label="Rechercher un groupe, un concert ou un morceau"
+                        spellCheck={false}
+                        placeholder="Rechercher un groupe, un concert, un morceau…"
+                        value={query}
+                        onChange={(e) => { setQuery(e.target.value); setOpen(true); }}
+                        onFocus={() => setOpen(true)}
+                        onKeyDown={(e) => { if (e.key === 'Escape') { setOpen(false); setQuery(''); } }}
+                        className="w-full rounded-full bg-transparent py-2.5 pl-10 pr-4 text-sm text-cream outline-none placeholder:text-muted-foreground"
+                    />
+                </BorderBeam>
 
                 {open && query.trim().length >= 2 && (
                     <div className="glass-float absolute left-0 right-0 top-[calc(100%+10px)] z-50 max-h-[420px] overflow-y-auto rounded-xl">

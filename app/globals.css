@@ -248,6 +248,21 @@ html {
     0 0 16px -3px color-mix(in srgb, var(--signal) 55%, transparent);
 }
 
+/* ------------------------------------------------------------------
+   Border beam (paquet npm 'border-beam', Jakub Antalik, MIT) — monté sur
+   la barre de recherche dans Topbar.js. Le paquet génère son propre CSS ;
+   seul le respect de prefers-reduced-motion pour les types rotate est
+   laissé au consommateur (cf. son README) : on fige le faisceau.
+   ------------------------------------------------------------------ */
+@media (prefers-reduced-motion: reduce) {
+  [data-beam],
+  [data-beam]::before,
+  [data-beam]::after,
+  [data-beam] [data-beam-bloom] {
+    animation: none !important;
+  }
+}
+
 /* Réglette timecode (colonne d'heures du multipiste) : scribble strip. */
 .ruler {
   background: linear-gradient(90deg, var(--panel), color-mix(in srgb, var(--panel) 88%, #000));
