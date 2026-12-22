@@ -10,6 +10,19 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/app/componen
 import { Button } from '@/app/components/ui/button';
 import { useConfirm } from '@/app/components/ui/confirm-dialog';
 
+// Ligne « icône + libellé + valeur » (hors du composant : pas recréée à chaque rendu)
+function Row({ icon: Icon, label, children }) {
+    return (
+        <div className="flex items-start gap-3">
+            <Icon className="mt-0.5 h-5 w-5 shrink-0 text-muted-foreground" />
+            <div className="min-w-0">
+                <div className="font-medium text-[11px] uppercase tracking-wider text-muted-foreground">{label}</div>
+                <div className="mt-0.5 font-medium text-cream">{children}</div>
+            </div>
+        </div>
+    );
+}
+
 export default function ReservationDetail({ reservation, onClose, onDeleted }) {
     const { user, profile } = useAuth();
     const [loading, setLoading] = useState(false);
@@ -58,16 +71,6 @@ export default function ReservationDetail({ reservation, onClose, onDeleted }) {
     const dateLabel = `${dayNames[dateObj.getDay()]} ${dateObj.getDate()} ${monthNames[dateObj.getMonth()]}`;
 
     const durationLabels = { 30: '30 min', 60: '1 heure', 120: '2 heures', 240: '4 heures' };
-
-    const Row = ({ icon: Icon, label, children }) => (
-        <div className="flex items-start gap-3">
-            <Icon className="mt-0.5 h-5 w-5 shrink-0 text-muted-foreground" />
-            <div className="min-w-0">
-                <div className="font-medium text-[11px] uppercase tracking-wider text-muted-foreground">{label}</div>
-                <div className="mt-0.5 font-medium text-cream">{children}</div>
-            </div>
-        </div>
-    );
 
     return (
         <Dialog open onOpenChange={(o) => !o && onClose()}>

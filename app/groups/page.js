@@ -305,7 +305,7 @@ export default function GroupsPage() {
                 <div className="mb-5 flex items-center gap-3 rounded-lg border border-signal/30 bg-signal/[0.08] px-4 py-3">
                     <AlertTriangle className="h-5 w-5 shrink-0 text-signal" />
                     <div>
-                        <div className="font-semibold text-cream">Tu n'as pas encore de groupe</div>
+                        <div className="font-semibold text-cream">Tu n&apos;as pas encore de groupe</div>
                         <div className="text-sm text-muted-foreground">
                             Rejoins un groupe existant ou crée le tien pour pouvoir réserver la salle.
                         </div>

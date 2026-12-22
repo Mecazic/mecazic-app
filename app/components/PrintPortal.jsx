@@ -12,7 +12,7 @@ export default function PrintPortal({ children, auto = true, onDone }) {
     useEffect(() => setMounted(true), []);
     // ref : l'impression ne part qu'une fois, même si le parent se re-rend
     const doneRef = useRef(onDone);
-    doneRef.current = onDone;
+    useEffect(() => { doneRef.current = onDone; }, [onDone]);
 
     useEffect(() => {
         if (!auto || !mounted) return undefined;

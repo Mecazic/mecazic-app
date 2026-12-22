@@ -37,7 +37,6 @@ export default function LyricsVersions({ title, artist, duration, current, onPic
     useEffect(() => {
         run({ title, artist, duration });
         return () => ctrl.current?.abort();
-        // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [title, artist, duration]);
 
     const submit = (e) => {

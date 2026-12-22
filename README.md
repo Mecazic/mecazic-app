@@ -59,6 +59,8 @@ npm run dev
 
 L'app tourne sur [http://localhost:3000](http://localhost:3000).
 
+Avant de committer : `npm run lint` (ESLint + règles Next et React Hooks ; 0 erreur attendue, les avertissements sont des conseils de performance).
+
 ## Base de données
 
 La structure de la base vit dans **un seul endroit** : `supabase/migrations/`. Chaque fichier est une étape, appliquée dans l'ordre de son numéro (date). Pour changer la base, on ajoute un nouveau fichier ; on ne modifie jamais un fichier déjà appliqué.

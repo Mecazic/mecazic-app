@@ -304,7 +304,7 @@ export default function GroupPage() {
                 <div className="flex flex-col items-center gap-2 py-16 text-center">
                     <Users className="h-12 w-12 text-muted-foreground/40" />
                     <h3 className="font-semibold text-cream">Groupe introuvable</h3>
-                    <p className="text-sm text-muted-foreground">Ce groupe n'existe plus.</p>
+                    <p className="text-sm text-muted-foreground">Ce groupe n&apos;existe plus.</p>
                     <Button className="mt-3" onClick={() => router.push('/groups')}>
                         <ArrowLeft className="h-4 w-4" />
                         Retour aux groupes
