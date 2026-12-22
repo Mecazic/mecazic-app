@@ -41,6 +41,7 @@ export default function StageMode({ songs, index, onIndexChange, onClose, transp
     const [showKeys, setShowKeys] = useState(false);
     const { play, current } = usePlayer();
     const rootRef = useRef(null);
+    const swipe = useRef(null); // départ du balayage horizontal (avant tout return : règle des hooks)
     const cover = useCover(song);
     useWakeLock(true);
 
@@ -64,11 +65,42 @@ export default function StageMode({ songs, index, onIndexChange, onClose, transp
         return () => window.removeEventListener('keydown', onKey);
     }, [go, onClose]);
 
-    // Pas de défilement de la page derrière
+    // Pas de défilement de la page derrière, et pas de « retour » du navigateur
+    // quand on balaie vers la droite (geste tactile / pavé tactile de Chrome)
     useEffect(() => {
-        const prev = document.body.style.overflow;
+        const html = document.documentElement;
+        const prev = [document.body.style.overflow, html.style.overscrollBehaviorX];
         document.body.style.overflow = 'hidden';
-        return () => { document.body.style.overflow = prev; };
+        html.style.overscrollBehaviorX = 'none';
+        return () => {
+            document.body.style.overflow = prev[0];
+            html.style.overscrollBehaviorX = prev[1];
+        };
+    }, []);
+
+    // Bouton retour du téléphone / du navigateur = quitter le mode scène, pas la page.
+    // Une entrée d'historique (même URL) est ajoutée à l'ouverture et retirée à la
+    // fermeture. Le timer évite le double montage du mode strict en dev.
+    const onCloseRef = useRef(onClose);
+    useEffect(() => { onCloseRef.current = onClose; }, [onClose]);
+    useEffect(() => {
+        let pushed = false;
+        let popped = false;
+        const t = setTimeout(() => {
+            window.history.pushState({ ...window.history.state, mzStage: true }, '', window.location.href);
+            pushed = true;
+        }, 0);
+        const onPop = () => {
+            if (!pushed || popped) return;
+            popped = true;
+            onCloseRef.current?.();
+        };
+        window.addEventListener('popstate', onPop);
+        return () => {
+            clearTimeout(t);
+            window.removeEventListener('popstate', onPop);
+            if (pushed && !popped && window.history.state?.mzStage) window.history.back();
+        };
     }, []);
 
     useEffect(() => {
@@ -92,7 +124,6 @@ export default function StageMode({ songs, index, onIndexChange, onClose, transp
     const status = song.status ? statusOf(song.status) : null;
 
     // balayage horizontal (téléphone, tablette) = morceau précédent / suivant
-    const swipe = useRef(null);
     const onSwipeStart = (e) => {
         const t = e.touches[0];
         swipe.current = { x: t.clientX, y: t.clientY, at: Date.now() };
@@ -205,7 +236,8 @@ export default function StageMode({ songs, index, onIndexChange, onClose, transp
                 onTouchStart={onSwipeStart}
                 onTouchEnd={onSwipeEnd}
                 className={cn(
-                    'relative z-10 flex min-h-0 flex-1 flex-col animate-in fade-in duration-300',
+                    // pan-y : le navigateur garde le défilement vertical et le zoom, le geste horizontal est pour nous
+                    'relative z-10 flex min-h-0 flex-1 flex-col touch-pan-y touch-pinch-zoom animate-in fade-in duration-300',
                     dir > 0 && 'slide-in-from-right-6',
                     dir < 0 && 'slide-in-from-left-6',
                     current && 'pb-16'
