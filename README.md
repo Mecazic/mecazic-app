@@ -22,7 +22,7 @@ Plateforme web de gestion de l'association musique **Mecazic** de l'ISAE-Supmeca
 - Recherche de paroles tolérante : faute dans l'artiste (« Cranberies »), « ACDC » pour AC/DC, apostrophe oubliée ; jamais les paroles d'un homonyme d'un autre artiste
 - « Carnet » du répertoire : les grilles des morceaux affichés (après filtre et tri) imprimées d'un coup, une par page, dans la tonalité du groupe
 - Mode scène : plein écran pour jouer en répét, écran maintenu allumé, morceau suivant aux flèches (pédale tourne-page) ou en balayant sur téléphone, raccourcis clavier
-- Import d'une liste collée (note, message, tableur) : chaque ligne est cherchée (pochette, album, durée), on vérifie ou change la version proposée, les doublons sont écartés, puis tout est ajouté avec les paroles
+- Import d'une liste collée (note, message, tableur, playlist YouTube : « (Official Video) », « (Clip officiel) », « [4K] », « feat. … » sont retirés avant de chercher) : chaque ligne est cherchée (pochette, album, durée), on vérifie ou change la version proposée, les doublons sont écartés, puis tout est ajouté avec les paroles
 - Liens YouTube (mini-lecteur qui continue pendant la navigation), Songsterr et Ultimate Guitar
 
 ### Concerts
