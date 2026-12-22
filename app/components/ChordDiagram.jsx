@@ -1,29 +1,32 @@
 'use client';
 
-// Diagrammes d'accords (SVG) : guitare (cordes verticales, grave à gauche),
-// piano (clavier de deux octaves) et basse (manche à plat, Mi en bas).
+// Diagrammes d'accords (SVG) : guitare ou ukulélé (cordes verticales, grave à
+// gauche ; Sol aigu à gauche au ukulélé), piano (clavier de deux octaves) et
+// basse (manche à plat, Mi en bas).
 
-import { guitarShape, chordNotes, bassShape } from '@/lib/chordShapes';
+import { guitarShape, ukuleleShape, chordNotes, bassShape } from '@/lib/chordShapes';
 
 // label : nom affiché (notation Do Ré Mi possible) ; name sert à trouver le doigté
-export default function ChordDiagram({ name, label = name }) {
-    const shape = guitarShape(name);
+export default function ChordDiagram({ name, label = name, instrument = 'guitar' }) {
+    const uke = instrument === 'ukulele';
+    const shape = uke ? ukuleleShape(name) : guitarShape(name);
+    const n = uke ? 4 : 6; // cordes
     const sx = 10; // écart entre cordes
     const sy = 13; // hauteur d'une case
     const left = 14;
     const top = 16;
     const rows = 5;
-    const width = left + sx * 5 + 8;
+    const width = left + sx * (n - 1) + 8;
     const height = top + sy * rows + 6;
 
     return (
         <figure className="flex w-[74px] shrink-0 flex-col items-center gap-1">
             <figcaption className="font-mono text-xs font-semibold text-signal">{label}</figcaption>
             {shape ? (
-                <svg width={width} height={height} viewBox={`0 0 ${width} ${height}`} role="img" aria-label={`Doigté de ${label}`}>
+                <svg width={width} height={height} viewBox={`0 0 ${width} ${height}`} role="img" aria-label={`Doigté ${uke ? 'ukulélé' : 'guitare'} de ${label}`}>
                     {/* sillet ou numéro de case */}
                     {shape.base === 1 ? (
-                        <rect x={left - 1} y={top - 3} width={sx * 5 + 2} height={3} rx={1} fill="var(--cream)" opacity="0.85" />
+                        <rect x={left - 1} y={top - 3} width={sx * (n - 1) + 2} height={3} rx={1} fill="var(--cream)" opacity="0.85" />
                     ) : (
                         <text x={left - 5} y={top + sy * 0.7} textAnchor="end" fontSize="9" fill="var(--muted-foreground)" fontFamily="var(--font-mono)">
                             {shape.base}
@@ -31,10 +34,10 @@ export default function ChordDiagram({ name, label = name }) {
                     )}
                     {/* cases */}
                     {Array.from({ length: rows + 1 }, (_, i) => (
-                        <line key={`f${i}`} x1={left} x2={left + sx * 5} y1={top + i * sy} y2={top + i * sy} stroke="rgba(236,231,222,0.22)" strokeWidth="1" />
+                        <line key={`f${i}`} x1={left} x2={left + sx * (n - 1)} y1={top + i * sy} y2={top + i * sy} stroke="rgba(236,231,222,0.22)" strokeWidth="1" />
                     ))}
                     {/* cordes */}
-                    {Array.from({ length: 6 }, (_, i) => (
+                    {Array.from({ length: n }, (_, i) => (
                         <line key={`s${i}`} x1={left + i * sx} x2={left + i * sx} y1={top} y2={top + rows * sy} stroke="rgba(236,231,222,0.4)" strokeWidth="1" />
                     ))}
                     {/* à vide / non jouée */}

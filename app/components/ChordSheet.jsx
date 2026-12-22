@@ -103,7 +103,7 @@ export default function ChordSheet({
     const [simple, setSimple] = useLocalState('sheet:simple', false); // accords simplifiés (débutants)
     const [latinPref, setLatinPref] = useLocalState('sheet:latin', null); // Do Ré Mi ; null = comme la grille est écrite
     const [showDiagrams, setShowDiagrams] = useLocalState('sheet:diagrams', false);
-    const [instrument, setInstrument] = useLocalState('sheet:instrument', 'guitar'); // guitar | piano | bass
+    const [instrument, setInstrument] = useLocalState('sheet:instrument', 'guitar'); // guitar | piano | bass | ukulele
     const [scrolling, setScrolling] = useState(false);
     const [rateIdx, setRateIdx] = useState(2);
     const [savingKey, setSavingKey] = useState('idle'); // idle | saving | saved
@@ -735,14 +735,14 @@ export default function ChordSheet({
                                 'ml-1 flex h-6 items-center gap-1 rounded-md px-2 text-[11px] font-semibold transition-colors',
                                 showDiagrams ? 'bg-signal/15 text-signal' : 'text-muted-foreground hover:bg-white/[0.06] hover:text-cream'
                             )}
-                            title="Doigtés des accords du morceau (guitare, piano ou basse)"
+                            title="Doigtés des accords du morceau (guitare, piano, basse ou ukulélé)"
                         >
                             <Grid3x3 className="h-3 w-3" />
                             Diagrammes
                         </button>
                         {showDiagrams && (
                             <div className="flex h-6 items-center rounded-md border border-white/10 p-0.5 animate-in fade-in duration-200" role="radiogroup" aria-label="Instrument des diagrammes">
-                                {[['guitar', 'Guitare'], ['piano', 'Piano'], ['bass', 'Basse']].map(([v, label]) => (
+                                {[['guitar', 'Guitare'], ['piano', 'Piano'], ['bass', 'Basse'], ['ukulele', 'Ukulélé']].map(([v, label]) => (
                                     <button
                                         key={v}
                                         type="button"
@@ -779,6 +779,9 @@ export default function ChordSheet({
                             : instrument === 'bass'
                             // la basse joue les notes réelles (pas de capo), comme le piano
                             ? soundChords.map((c) => <BassDiagram key={c} name={c} label={show(c)} noteName={show} />)
+                            : instrument === 'ukulele'
+                            // le ukulélé joue les accords réels (pas le capo de la guitare)
+                            ? soundChords.map((c) => <ChordDiagram key={c} name={c} label={show(c)} instrument="ukulele" />)
                             : shownChords.map((c) => <ChordDiagram key={c} name={c} label={show(c)} />)}
                     </div>
                 )}
