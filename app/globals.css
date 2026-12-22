@@ -9,6 +9,11 @@
 @import "tailwindcss";
 @import "tw-animate-css";
 
+/* L'app est toujours sombre (<html class="dark">) : les variantes dark: des
+   composants shadcn suivent la classe, pas le thème du système. Sans ça, sur un
+   PC en thème clair, les boutons « outline » gardaient une bordure blanche. */
+@custom-variant dark (&:where(.dark, .dark *));
+
 /* ============================================================
    CONSOLE / MULTITRACK — design tokens
    Charbon chaud de rack, ambre signal, rouge VU.

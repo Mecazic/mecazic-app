@@ -1,208 +1,594 @@
 'use client';
 
-import { useState } from 'react';
-import { supabase } from '@/lib/supabase';
-import { useAuth } from '@/app/contexts/AuthContext';
-import { Trash2, Pencil, ExternalLink, Music } from 'lucide-react';
+// Fiche d'un morceau du répertoire : trois onglets
+//   - Accords & paroles : la grille (transposable, défilement), édition avec
+//     aperçu, récupération des paroles en un clic
+//   - Écouter : vidéo YouTube, mini-lecteur, liens tablatures/grilles
+//   - Infos & notes : titre, durée, tonalité, BPM (tap tempo), capo, notes
+// + statut du groupe et accès au mode scène.
+
+import { useEffect, useRef, useState } from 'react';
+import {
+    Trash2, Pencil, ExternalLink, Music, Maximize2, Play, Download, Loader2,
+    Guitar, FileText, Info, Headphones, Check, AlertCircle, Clock, Gauge, KeyRound, StickyNote,
+} from 'lucide-react';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/app/components/ui/dialog';
 import { Button } from '@/app/components/ui/button';
+import { Input } from '@/app/components/ui/input';
 import { useConfirm } from '@/app/components/ui/confirm-dialog';
 import ChordSheet from '@/app/components/ChordSheet';
+import ChordEditor from '@/app/components/ChordEditor';
+import StatusPill from '@/app/components/StatusPill';
+import { usePlayer } from '@/app/contexts/PlayerContext';
+import { youtubeId } from '@/lib/youtube';
+import { findLyrics, formatDuration, parseDuration } from '@/lib/music';
+import { isChord, transposeKey } from '@/lib/chords';
+import { updateSong, deleteSong, useCover } from '@/lib/repertoire';
+import { cn } from '@/lib/utils';
 
-export default function SongDetailsModal({ song, onClose, onUpdated, canEdit }) {
-    const [isEditingLyrics, setIsEditingLyrics] = useState(false);
-    const [lyricsContent, setLyricsContent] = useState(song?.lyrics || '');
-    const [saving, setSaving] = useState(false);
-    const { profile } = useAuth();
-    const isAdmin = profile?.role === 'admin';
+const TABS = [
+    { id: 'sheet', label: 'Accords & paroles', icon: FileText },
+    { id: 'listen', label: 'Écouter', icon: Headphones },
+    { id: 'info', label: 'Infos & notes', icon: Info },
+];
+
+function TapTempo({ onBpm }) {
+    const taps = useRef([]);
+    const [flash, setFlash] = useState(false);
+    const tap = () => {
+        const now = performance.now();
+        taps.current = [...taps.current.filter((t) => now - t < 3000), now].slice(-8);
+        setFlash(true);
+        setTimeout(() => setFlash(false), 90);
+        if (taps.current.length >= 3) {
+            const gaps = taps.current.slice(1).map((t, i) => t - taps.current[i]);
+            const avg = gaps.reduce((a, b) => a + b, 0) / gaps.length;
+            onBpm(Math.round(60000 / avg));
+        }
+    };
+    return (
+        <button
+            type="button"
+            onClick={tap}
+            className={cn(
+                'h-9 shrink-0 rounded-md border border-white/10 px-3 text-xs font-semibold text-muted-foreground transition-all hover:text-cream active:scale-95',
+                flash ? 'border-signal/60 bg-signal/20 text-signal' : 'bg-white/[0.04]'
+            )}
+            title="Tape en rythme (au moins 3 fois)"
+        >
+            Tap
+        </button>
+    );
+}
+
+export default function SongDetailsModal({
+    song: initialSong,
+    canModify,
+    canDelete,
+    v2,
+    transposeFor,
+    onSaveTranspose,
+    saveLabel,
+    onUpdated,
+    onDeleted,
+    onStage,
+    onClose,
+    accent = '#FFAA2B',
+}) {
+    const [song, setSong] = useState(initialSong);
+    const [tab, setTab] = useState('sheet');
+    const [editing, setEditing] = useState(false);
+    const [draft, setDraft] = useState(initialSong?.lyrics || '');
+    const [savingLyrics, setSavingLyrics] = useState(false);
+    const [fetching, setFetching] = useState(false);
+    const [fetchMsg, setFetchMsg] = useState('');
     const { confirm, notice, confirmUi } = useConfirm();
+    const { play, current } = usePlayer();
+    const cover = useCover(song, { persist: canModify });
 
-    const handleSaveLyrics = async () => {
-        setSaving(true);
+    useEffect(() => { setSong(initialSong); }, [initialSong]);
+
+    const apply = async (fields) => {
+        const optimistic = { ...song, ...fields };
+        setSong(optimistic);
+        const { data, error } = await updateSong(song.id, fields);
+        if (error) {
+            setSong(song);
+            await notice({ title: 'Enregistrement impossible', description: error.message });
+            return false;
+        }
+        const next = data ? { ...optimistic, ...data } : optimistic;
+        setSong(next);
+        onUpdated?.(next);
+        return true;
+    };
+
+    const saveLyrics = async () => {
+        setSavingLyrics(true);
+        const ok = await apply({ lyrics: draft });
+        setSavingLyrics(false);
+        if (ok) setEditing(false);
+    };
+
+    const autoFetch = async () => {
+        setFetching(true);
+        setFetchMsg('');
         try {
-            const { error } = await supabase
-                .from('group_repertoire')
-                .update({ lyrics: lyricsContent })
-                .eq('id', song.id);
-
-            if (error) throw error;
-            setIsEditingLyrics(false);
-            if (onUpdated) onUpdated();
-        } catch (err) {
-            console.error(err);
+            const res = await findLyrics({ title: song.title, artist: song.artist, duration: song.duration_seconds });
+            if (!res) { setFetchMsg('Aucune parole trouvée pour ce titre. Tu peux coller la grille à la main.'); return; }
+            if (canModify) {
+                await apply({ lyrics: res.lyrics });
+            } else {
+                setSong((s) => ({ ...s, lyrics: res.lyrics }));
+            }
+        } catch {
+            setFetchMsg('Recherche impossible pour le moment (connexion ?).');
         } finally {
-            setSaving(false);
+            setFetching(false);
         }
     };
 
     const handleDelete = async () => {
         const ok = await confirm({
             title: `Supprimer « ${song.title} » ?`,
-            description: 'Le morceau sera retiré du répertoire du groupe.',
+            description: 'Le morceau sera retiré du répertoire du groupe (avec ses paroles et accords).',
             actionLabel: 'Supprimer',
             destructive: true,
         });
         if (!ok) return;
-
-        try {
-            const { error } = await supabase
-                .from('group_repertoire')
-                .delete()
-                .eq('id', song.id);
-
-            if (error) throw error;
-            onClose();
-            if (onUpdated) onUpdated();
-        } catch (err) {
-            console.error(err);
-            await notice({ title: 'La suppression a échoué', description: err.message || 'Réessaie.' });
+        const { error } = await deleteSong(song.id);
+        if (error) {
+            await notice({ title: 'La suppression a échoué', description: error.message || 'Réessaie.' });
+            return;
         }
+        onDeleted?.(song.id);
+        onClose();
     };
 
-    // Helper to get video ID
-    const getYoutubeEmbed = (url) => {
-        if (!url) return null;
-        const regExp = /^.*(youtu.be\/|v\/|u\/\w\/|embed\/|watch\?v=|\&v=)([^#\&\?]*).*/;
-        const match = url.match(regExp);
-        return (match && match[2].length === 11) ? match[2] : null;
+    const vid = youtubeId(song?.youtube_url);
+    const q = encodeURIComponent(`${song?.artist || ''} ${song?.title || ''}`.trim());
+    const transpose = transposeFor ? transposeFor(song) : song.transpose || 0;
+    const hasLyrics = Boolean(song?.lyrics?.trim());
+    const sheetFills = tab === 'sheet' && hasLyrics && !editing; // la grille prend toute la hauteur
+
+    // ------------------------------------------------------------------ onglet Infos
+    const [info, setInfo] = useState(null);
+    useEffect(() => {
+        setInfo({
+            title: song.title || '',
+            artist: song.artist || '',
+            duration: song.duration_seconds ? formatDuration(song.duration_seconds) : '',
+            key: song.song_key || '',
+            bpm: song.bpm ? String(song.bpm) : '',
+            capo: String(song.capo || 0),
+            notes: song.notes || '',
+        });
+    }, [song]);
+    const [infoError, setInfoError] = useState('');
+    const [infoSaved, setInfoSaved] = useState(false);
+    const [savingInfo, setSavingInfo] = useState(false);
+
+    const saveInfo = async (e) => {
+        e.preventDefault();
+        setInfoError('');
+        if (!info.title.trim()) { setInfoError('Le titre est obligatoire.'); return; }
+        const dur = info.duration.trim() ? parseDuration(info.duration) : null;
+        if (info.duration.trim() && dur == null) { setInfoError('Durée : écris-la comme 3:45.'); return; }
+        const key = info.key.trim();
+        if (key && !isChord(key)) { setInfoError('Tonalité : écris-la comme un accord (Am, F#, Bb…).'); return; }
+        const bpm = info.bpm.trim() ? Number(info.bpm) : null;
+        if (bpm != null && (!Number.isFinite(bpm) || bpm < 20 || bpm > 400)) { setInfoError('BPM : entre 20 et 400.'); return; }
+        setSavingInfo(true);
+        const ok = await apply({
+            title: info.title.trim(),
+            artist: info.artist.trim(),
+            ...(dur != null ? { duration_seconds: dur } : {}),
+            song_key: key,
+            bpm: bpm ? Math.round(bpm) : null,
+            capo: Number(info.capo) || 0,
+            notes: info.notes.trim(),
+        });
+        setSavingInfo(false);
+        if (ok) { setInfoSaved(true); setTimeout(() => setInfoSaved(false), 1800); }
     };
 
-    const videoId = getYoutubeEmbed(song?.youtube_url);
-    const searchQuery = encodeURIComponent(`${song?.artist} ${song?.title}`);
+    // ------------------------------------------------------------------ onglet Écouter
+    const [ytDraft, setYtDraft] = useState('');
+    const [ytError, setYtError] = useState('');
+    const [editingYt, setEditingYt] = useState(false);
+    const saveYt = async () => {
+        const url = ytDraft.trim();
+        if (url && !youtubeId(url)) { setYtError('Ce lien YouTube n\'est pas valide.'); return; }
+        setYtError('');
+        const ok = await apply({ youtube_url: url });
+        if (ok) { setEditingYt(false); setYtDraft(''); }
+    };
+
+    const labelClass = 'text-[11px] font-medium uppercase tracking-wider text-muted-foreground';
+    const metaChip = 'inline-flex h-6 items-center gap-1 rounded-md border border-white/10 bg-white/[0.04] px-2 font-mono text-[11px] text-muted-foreground';
+    const linkBtn = 'flex items-center justify-between gap-3 rounded-xl border border-white/10 bg-white/[0.03] px-4 py-3 text-sm transition-colors hover:border-white/20 hover:bg-white/[0.06]';
 
     return (
         <Dialog open onOpenChange={(o) => !o && onClose()}>
-            <DialogContent className="border-border bg-card sm:max-w-3xl">
-                <DialogHeader className="pr-8">
-                    <div className="flex items-start justify-between gap-3">
-                        <div>
-                            <DialogTitle className="font-caps uppercase tracking-normal text-cream">
-                                {song?.title}
-                            </DialogTitle>
-                            <div className="mt-0.5 font-medium text-xs text-muted-foreground">{song?.artist}</div>
+            {/* hauteur fixe : la fiche ne « saute » pas quand on change d'onglet */}
+            <DialogContent className="flex h-[92dvh] flex-col gap-0 overflow-hidden p-0 sm:h-[min(860px,90dvh)] sm:max-w-4xl">
+                {/* ---- En-tête */}
+                <DialogHeader className="relative shrink-0 gap-0 p-5 pb-0 pr-12 text-left">
+                    <div
+                        className="pointer-events-none absolute -left-10 -top-16 h-48 w-72 rounded-full opacity-40 blur-3xl"
+                        style={{ background: accent }}
+                        aria-hidden="true"
+                    />
+                    <div className="relative flex flex-wrap items-start gap-x-4 gap-y-3">
+                        <div className="h-[72px] w-[72px] shrink-0 overflow-hidden rounded-xl border border-white/10 bg-panel shadow-xl">
+                            {cover ? (
+                                <img src={cover} alt="" className="h-full w-full object-cover animate-in fade-in duration-500" />
+                            ) : (
+                                <div className="flex h-full w-full items-center justify-center" style={{ color: accent }}>
+                                    <Music className="h-7 w-7" />
+                                </div>
+                            )}
                         </div>
-                        {(canEdit || isAdmin) && (
+                        <div className="min-w-0 flex-1">
+                            <DialogTitle className="truncate font-caps text-2xl uppercase leading-tight tracking-normal text-cream">
+                                {song.title}
+                            </DialogTitle>
+                            <div className="truncate text-sm text-muted-foreground">
+                                {song.artist || 'Composition du groupe'}
+                                {song.album ? <span className="text-muted-foreground/70"> · {song.album}</span> : null}
+                            </div>
+                            <div className="mt-2 flex flex-wrap items-center gap-1.5">
+                                {v2 && (
+                                    <StatusPill
+                                        value={song.status}
+                                        onChange={canModify ? (status) => apply({ status }) : undefined}
+                                    />
+                                )}
+                                <span className={metaChip} title="Durée"><Clock className="h-3 w-3" />{formatDuration(song.duration_seconds)}</span>
+                                {song.song_key ? (
+                                    <span className={metaChip} title="Tonalité">
+                                        <KeyRound className="h-3 w-3" />
+                                        {transpose ? `${transposeKey(song.song_key, transpose)} (orig. ${song.song_key})` : song.song_key}
+                                    </span>
+                                ) : null}
+                                {song.bpm ? <span className={metaChip} title="Tempo"><Gauge className="h-3 w-3" />{song.bpm} BPM</span> : null}
+                                {song.capo ? <span className={cn(metaChip, 'text-signal')}>Capo {song.capo}</span> : null}
+                            </div>
+                        </div>
+                        <div className="relative flex w-full flex-wrap items-center gap-2 sm:w-auto sm:flex-col sm:items-end">
+                            <div className="flex gap-2">
                             <Button
-                                variant="ghost"
-                                size="icon-sm"
-                                onClick={handleDelete}
-                                title="Supprimer la chanson"
-                                className="text-vu hover:bg-vu/10 hover:text-vu"
+                                size="sm"
+                                onClick={() => onStage?.(song)}
+                                disabled={!onStage}
+                                className="bg-signal text-console hover:bg-signal/90"
+                                title="Plein écran pour jouer (défilement, gros texte)"
                             >
-                                <Trash2 className="h-4 w-4" />
+                                <Maximize2 className="h-3.5 w-3.5" />
+                                Mode scène
                             </Button>
-                        )}
+                            {vid && (
+                                <Button size="sm" variant="outline" onClick={() => play({ videoId: vid, title: song.title, artist: song.artist })}>
+                                    <Play className="h-3.5 w-3.5" />
+                                    {current?.videoId === vid ? 'En lecture' : 'Écouter'}
+                                </Button>
+                            )}
+                            </div>
+                            {canDelete && (
+                                <Button
+                                    variant="ghost"
+                                    size="sm"
+                                    onClick={handleDelete}
+                                    className="text-muted-foreground hover:bg-vu/10 hover:text-vu sm:-mr-2"
+                                >
+                                    <Trash2 className="h-3.5 w-3.5" />
+                                    Supprimer
+                                </Button>
+                            )}
+                        </div>
+
+                    </div>
+
+                    {/* Onglets */}
+                    <div role="tablist" aria-label="Sections du morceau" className="relative mt-3 flex gap-1 border-b border-white/10">
+                        {TABS.map((t) => {
+                            const Icon = t.icon;
+                            const selected = tab === t.id;
+                            return (
+                                <button
+                                    key={t.id}
+                                    type="button"
+                                    role="tab"
+                                    id={`song-tab-${t.id}`}
+                                    aria-selected={selected}
+                                    aria-controls={`song-panel-${t.id}`}
+                                    onClick={() => setTab(t.id)}
+                                    className={cn(
+                                        'relative flex items-center gap-1.5 px-3 pb-2.5 pt-1 text-xs font-semibold transition-colors sm:text-sm',
+                                        selected ? 'text-cream' : 'text-muted-foreground hover:text-cream'
+                                    )}
+                                >
+                                    <Icon className="h-3.5 w-3.5" />
+                                    {t.label}
+                                    <span
+                                        className={cn(
+                                            'absolute inset-x-2 -bottom-px h-0.5 origin-center rounded-full bg-signal transition-transform duration-300',
+                                            selected ? 'scale-x-100' : 'scale-x-0'
+                                        )}
+                                    />
+                                </button>
+                            );
+                        })}
                     </div>
                 </DialogHeader>
 
-                <div className="flex max-h-[75vh] flex-col gap-6 overflow-y-auto">
-                    {/* Media + partitions */}
-                    <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
-                        <div className="overflow-hidden rounded-lg border border-border bg-panel">
-                            {videoId ? (
-                                <iframe
-                                    width="100%"
-                                    height="250"
-                                    src={`https://www.youtube.com/embed/${videoId}`}
-                                    title="YouTube video player"
-                                    frameBorder="0"
-                                    allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
-                                    allowFullScreen
-                                    className="block"
-                                ></iframe>
-                            ) : (
-                                <div className="flex h-[250px] flex-col items-center justify-center gap-3 p-4 text-center">
-                                    <Music className="h-8 w-8 text-muted-foreground" />
-                                    <div className="text-sm text-muted-foreground">Aucun lien YouTube défini</div>
-                                    <Button asChild variant="outline" size="sm">
+                {/* ---- Contenu */}
+                <div
+                    key={tab}
+                    role="tabpanel"
+                    id={`song-panel-${tab}`}
+                    aria-labelledby={`song-tab-${tab}`}
+                    className={cn(
+                        'min-h-0 flex-1 p-5 animate-in fade-in slide-in-from-bottom-1 duration-200',
+                        sheetFills ? 'flex flex-col overflow-hidden' : 'overflow-y-auto'
+                    )}
+                >
+                    {tab === 'sheet' && (
+                        editing ? (
+                            <div className="flex flex-col gap-3">
+                                <ChordEditor
+                                    value={draft}
+                                    onChange={setDraft}
+                                    songKey={song.song_key}
+                                    capo={song.capo}
+                                    onFetchLyrics={() => findLyrics({ title: song.title, artist: song.artist, duration: song.duration_seconds })}
+                                />
+                                <div className="flex justify-end gap-2">
+                                    <Button variant="outline" onClick={() => { setEditing(false); setDraft(song.lyrics || ''); }}>Annuler</Button>
+                                    <Button onClick={saveLyrics} disabled={savingLyrics}>
+                                        {savingLyrics ? <Loader2 className="h-4 w-4 animate-spin" /> : <Check className="h-4 w-4" />}
+                                        Enregistrer
+                                    </Button>
+                                </div>
+                            </div>
+                        ) : hasLyrics ? (
+                            <div className="flex min-h-0 flex-1 flex-col gap-3">
+                                <ChordSheet
+                                    fill
+                                    source={song.lyrics}
+                                    songKey={song.song_key}
+                                    capo={song.capo}
+                                    duration={song.duration_seconds}
+                                    transpose={transpose}
+                                    onSaveTranspose={onSaveTranspose ? async (steps) => {
+                                        await onSaveTranspose(song, steps);
+                                        setSong((s) => ({ ...s, transpose: steps }));
+                                    } : undefined}
+                                    saveLabel={saveLabel}
+                                />
+                                {canModify && (
+                                    <div className="flex shrink-0 flex-wrap items-center gap-2">
+                                        <Button variant="outline" size="sm" onClick={() => { setDraft(song.lyrics || ''); setEditing(true); }}>
+                                            <Pencil className="h-3.5 w-3.5" />
+                                            Modifier la grille
+                                        </Button>
                                         <a
-                                            href={`https://www.youtube.com/results?search_query=${searchQuery}`}
+                                            href={`https://www.ultimate-guitar.com/search.php?search_type=title&value=${q}`}
                                             target="_blank"
                                             rel="noopener noreferrer"
+                                            className="inline-flex items-center gap-1 text-xs text-muted-foreground transition-colors hover:text-cream"
                                         >
-                                            Rechercher sur YouTube
-                                            <ExternalLink className="h-3.5 w-3.5" />
+                                            Trouver les accords sur Ultimate Guitar <ExternalLink className="h-3 w-3" />
                                         </a>
-                                    </Button>
-                                </div>
-                            )}
-                        </div>
-
-                        <div className="flex flex-col gap-3">
-                            <h3 className="font-display text-base font-semibold tracking-normal text-cream">
-                                Partitions et tablatures
-                            </h3>
-                            <Button asChild className="bg-signal text-console hover:bg-signal/90">
-                                <a
-                                    href={`https://www.songsterr.com/a/wa/bestMatchForQueryString?s=${encodeURIComponent(song?.title)}&a=${encodeURIComponent(song?.artist)}`}
-                                    target="_blank"
-                                    rel="noopener noreferrer"
-                                >
-                                    Ouvrir dans Songsterr
-                                    <ExternalLink className="h-4 w-4" />
-                                </a>
-                            </Button>
-                            <Button asChild variant="outline">
-                                <a
-                                    href={`https://www.ultimate-guitar.com/search.php?search_type=title&value=${searchQuery}`}
-                                    target="_blank"
-                                    rel="noopener noreferrer"
-                                >
-                                    Ouvrir dans Ultimate Guitar
-                                    <ExternalLink className="h-4 w-4" />
-                                </a>
-                            </Button>
-                        </div>
-                    </div>
-
-                    {/* Paroles */}
-                    <div>
-                        <div className="mb-3 flex items-center justify-between">
-                            <h3 className="font-display text-base font-semibold tracking-normal text-cream">
-                                Paroles &amp; accords
-                            </h3>
-                            {!isEditingLyrics ? (
-                                <Button variant="ghost" size="sm" onClick={() => setIsEditingLyrics(true)}>
-                                    <Pencil className="h-3.5 w-3.5" />
-                                    Modifier
-                                </Button>
-                            ) : (
-                                <div className="flex gap-2">
-                                    <Button
-                                        variant="ghost"
-                                        size="sm"
-                                        onClick={() => { setIsEditingLyrics(false); setLyricsContent(song?.lyrics || ''); }}
-                                    >
-                                        Annuler
-                                    </Button>
-                                    <Button size="sm" onClick={handleSaveLyrics} disabled={saving}>
-                                        {saving ? '…' : 'Enregistrer'}
-                                    </Button>
-                                </div>
-                            )}
-                        </div>
-
-                        {isEditingLyrics ? (
-                            <div className="rounded-lg border border-border bg-panel p-4">
-                                <p className="mb-2 font-medium text-[11px] leading-relaxed text-muted-foreground">
-                                    Astuce : place les accords entre crochets — <span className="text-signal">[Am]</span>Twinkle <span className="text-signal">[C]</span>twinkle <span className="text-signal">[G]</span>little star
-                                </p>
-                                <textarea
-                                    className="min-h-[300px] w-full resize-y rounded-md border border-input bg-transparent p-3 font-mono text-sm text-cream outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50"
-                                    value={lyricsContent}
-                                    onChange={(e) => setLyricsContent(e.target.value)}
-                                    rows={15}
-                                    placeholder={'[Am]Paroles avec [C]accords entre [G]crochets…'}
-                                />
+                                    </div>
+                                )}
                             </div>
-                        ) : lyricsContent ? (
-                            <ChordSheet source={lyricsContent} />
                         ) : (
-                            <div className="flex h-[100px] items-center justify-center rounded-lg border border-border bg-panel italic text-muted-foreground">
-                                Aucune parole disponible pour ce morceau.
+                            <div className="flex flex-col items-center gap-4 rounded-2xl border border-dashed border-white/15 px-6 py-10 text-center">
+                                <div className="flex h-12 w-12 items-center justify-center rounded-full bg-signal/10 text-signal">
+                                    <FileText className="h-6 w-6" />
+                                </div>
+                                <div>
+                                    <div className="font-display text-base font-semibold text-cream">Pas encore de paroles</div>
+                                    <p className="mt-1 max-w-md text-sm text-muted-foreground">
+                                        Récupère les paroles automatiquement, ou colle une grille d&apos;accords trouvée sur Ultimate Guitar : elle sera mise en forme toute seule.
+                                    </p>
+                                </div>
+                                <div className="flex flex-wrap justify-center gap-2">
+                                    <Button onClick={autoFetch} disabled={fetching}>
+                                        {fetching ? <Loader2 className="h-4 w-4 animate-spin" /> : <Download className="h-4 w-4" />}
+                                        {fetching ? 'Recherche…' : 'Récupérer les paroles'}
+                                    </Button>
+                                    {canModify && (
+                                        <Button variant="outline" onClick={() => { setDraft(''); setEditing(true); }}>
+                                            <Pencil className="h-4 w-4" />
+                                            Coller une grille
+                                        </Button>
+                                    )}
+                                </div>
+                                {fetchMsg && <p className="text-xs text-muted-foreground" aria-live="polite">{fetchMsg}</p>}
+                                <a
+                                    href={`https://www.ultimate-guitar.com/search.php?search_type=title&value=${q}`}
+                                    target="_blank"
+                                    rel="noopener noreferrer"
+                                    className="inline-flex items-center gap-1 text-xs text-muted-foreground transition-colors hover:text-cream"
+                                >
+                                    Chercher la grille sur Ultimate Guitar <ExternalLink className="h-3 w-3" />
+                                </a>
                             </div>
-                        )}
-                    </div>
+                        )
+                    )}
+
+                    {tab === 'listen' && (
+                        <div className="grid gap-4 md:grid-cols-[1.4fr_1fr]">
+                            <div className="flex flex-col gap-3">
+                                {vid && !editingYt ? (
+                                    <>
+                                        <div className="aspect-video overflow-hidden rounded-xl border border-white/10 bg-black">
+                                            <iframe
+                                                src={`https://www.youtube.com/embed/${vid}`}
+                                                title={`${song.title} — YouTube`}
+                                                allow="accelerometer; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
+                                                allowFullScreen
+                                                className="h-full w-full"
+                                            />
+                                        </div>
+                                        <div className="flex flex-wrap gap-2">
+                                            <Button size="sm" variant="outline" onClick={() => play({ videoId: vid, title: song.title, artist: song.artist })}>
+                                                <Play className="h-3.5 w-3.5" />
+                                                Mini-lecteur (continue en naviguant)
+                                            </Button>
+                                            {canModify && (
+                                                <Button size="sm" variant="ghost" onClick={() => { setYtDraft(song.youtube_url || ''); setEditingYt(true); }}>
+                                                    <Pencil className="h-3.5 w-3.5" />
+                                                    Changer le lien
+                                                </Button>
+                                            )}
+                                        </div>
+                                    </>
+                                ) : (
+                                    <div className="flex flex-col gap-3 rounded-xl border border-dashed border-white/15 p-5">
+                                        <div className="flex items-center gap-2 text-sm text-cream">
+                                            <Headphones className="h-4 w-4 text-signal" />
+                                            {vid ? 'Changer la vidéo' : 'Aucune vidéo pour ce morceau'}
+                                        </div>
+                                        {canModify ? (
+                                            <>
+                                                <p className="text-xs text-muted-foreground">
+                                                    Ouvre YouTube, copie le lien de la bonne version, et colle-le ici.
+                                                </p>
+                                                <div className="flex gap-2">
+                                                    <Input
+                                                        value={ytDraft}
+                                                        onChange={(e) => setYtDraft(e.target.value)}
+                                                        onKeyDown={(e) => e.key === 'Enter' && saveYt()}
+                                                        placeholder="https://www.youtube.com/watch?v=…"
+                                                        aria-label="Lien YouTube"
+                                                    />
+                                                    <Button onClick={saveYt} disabled={!ytDraft.trim() && !vid}>OK</Button>
+                                                </div>
+                                                {ytError && <p className="text-xs text-vu">{ytError}</p>}
+                                            </>
+                                        ) : null}
+                                        <div className="flex flex-wrap gap-2">
+                                            <Button asChild size="sm" variant="outline">
+                                                <a href={`https://www.youtube.com/results?search_query=${q}`} target="_blank" rel="noopener noreferrer">
+                                                    Chercher sur YouTube <ExternalLink className="h-3.5 w-3.5" />
+                                                </a>
+                                            </Button>
+                                            {editingYt && <Button size="sm" variant="ghost" onClick={() => setEditingYt(false)}>Annuler</Button>}
+                                        </div>
+                                    </div>
+                                )}
+                            </div>
+                            <div className="flex flex-col gap-2">
+                                <span className={labelClass}>Apprendre le morceau</span>
+                                <a className={linkBtn} href={`https://www.songsterr.com/a/wa/bestMatchForQueryString?s=${encodeURIComponent(song.title || '')}&a=${encodeURIComponent(song.artist || '')}`} target="_blank" rel="noopener noreferrer">
+                                    <span className="flex items-center gap-2.5"><Guitar className="h-4 w-4 text-signal" /><span><span className="block font-semibold text-cream">Songsterr</span><span className="text-xs text-muted-foreground">Tablatures guitare, basse, batterie</span></span></span>
+                                    <ExternalLink className="h-3.5 w-3.5 text-muted-foreground" />
+                                </a>
+                                <a className={linkBtn} href={`https://www.ultimate-guitar.com/search.php?search_type=title&value=${q}`} target="_blank" rel="noopener noreferrer">
+                                    <span className="flex items-center gap-2.5"><FileText className="h-4 w-4 text-signal" /><span><span className="block font-semibold text-cream">Ultimate Guitar</span><span className="text-xs text-muted-foreground">Grilles d&apos;accords (à coller dans la fiche)</span></span></span>
+                                    <ExternalLink className="h-3.5 w-3.5 text-muted-foreground" />
+                                </a>
+                                <a className={linkBtn} href={`https://www.youtube.com/results?search_query=${q}%20tutorial`} target="_blank" rel="noopener noreferrer">
+                                    <span className="flex items-center gap-2.5"><Play className="h-4 w-4 text-signal" /><span><span className="block font-semibold text-cream">Tutos YouTube</span><span className="text-xs text-muted-foreground">Leçons et covers</span></span></span>
+                                    <ExternalLink className="h-3.5 w-3.5 text-muted-foreground" />
+                                </a>
+                            </div>
+                        </div>
+                    )}
+
+                    {tab === 'info' && info && (
+                        canModify ? (
+                            <form onSubmit={saveInfo} className="grid gap-4 sm:grid-cols-2">
+                                <div className="flex flex-col gap-1.5">
+                                    <label htmlFor="song-info-title" className={labelClass}>Titre *</label>
+                                    <Input id="song-info-title" value={info.title} onChange={(e) => setInfo({ ...info, title: e.target.value })} />
+                                </div>
+                                <div className="flex flex-col gap-1.5">
+                                    <label htmlFor="song-info-artist" className={labelClass}>Artiste</label>
+                                    <Input id="song-info-artist" value={info.artist} onChange={(e) => setInfo({ ...info, artist: e.target.value })} />
+                                </div>
+                                <div className="flex flex-col gap-1.5">
+                                    <label htmlFor="song-info-duration" className={labelClass}>Durée</label>
+                                    <Input id="song-info-duration" value={info.duration} onChange={(e) => setInfo({ ...info, duration: e.target.value })} placeholder="3:45" className="font-mono" inputMode="numeric" />
+                                </div>
+                                {v2 ? (
+                                    <>
+                                        <div className="flex flex-col gap-1.5">
+                                            <label htmlFor="song-info-key" className={labelClass}>Tonalité d&apos;origine</label>
+                                            <Input id="song-info-key" value={info.key} onChange={(e) => setInfo({ ...info, key: e.target.value })} placeholder="Am, F#, Bb…" className="font-mono" />
+                                        </div>
+                                        <div className="flex flex-col gap-1.5">
+                                            <label htmlFor="song-info-bpm" className={labelClass}>Tempo (BPM)</label>
+                                            <div className="flex gap-2">
+                                                <Input id="song-info-bpm" value={info.bpm} onChange={(e) => setInfo({ ...info, bpm: e.target.value.replace(/[^\d]/g, '') })} placeholder="120" className="font-mono" inputMode="numeric" />
+                                                <TapTempo onBpm={(bpm) => setInfo((i) => ({ ...i, bpm: String(bpm) }))} />
+                                            </div>
+                                        </div>
+                                        <div className="flex flex-col gap-1.5">
+                                            <label htmlFor="song-info-capo" className={labelClass}>Capodastre</label>
+                                            <select
+                                                id="song-info-capo"
+                                                value={info.capo}
+                                                onChange={(e) => setInfo({ ...info, capo: e.target.value })}
+                                                className="h-9 w-full rounded-md border border-input bg-transparent px-3 text-sm text-cream outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50"
+                                            >
+                                                <option value="0">Sans capo</option>
+                                                {Array.from({ length: 9 }, (_, i) => i + 1).map((n) => <option key={n} value={String(n)}>Case {n}</option>)}
+                                            </select>
+                                        </div>
+                                        <div className="flex flex-col gap-1.5 sm:col-span-2">
+                                            <label htmlFor="song-info-notes" className={labelClass}>Notes du groupe</label>
+                                            <textarea
+                                                id="song-info-notes"
+                                                rows={4}
+                                                value={info.notes}
+                                                onChange={(e) => setInfo({ ...info, notes: e.target.value })}
+                                                placeholder={'Structure : intro ×2, couplet, refrain…\nQui chante quoi, arrangements, points à travailler'}
+                                                className="w-full resize-y rounded-md border border-input bg-transparent px-3 py-2 text-sm text-cream outline-none placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50"
+                                            />
+                                        </div>
+                                    </>
+                                ) : (
+                                    <p className="self-end text-xs leading-relaxed text-muted-foreground sm:col-span-1">
+                                        Tonalité, tempo, capo et notes arrivent avec la prochaine mise à jour de la base de données.
+                                    </p>
+                                )}
+                                <div className="flex items-center justify-end gap-3 sm:col-span-2">
+                                    {infoError && (
+                                        <span role="alert" className="mr-auto flex items-center gap-1.5 text-xs text-vu">
+                                            <AlertCircle className="h-3.5 w-3.5" />{infoError}
+                                        </span>
+                                    )}
+                                    {infoSaved && <span className="flex items-center gap-1 text-xs text-chart-3 animate-in fade-in"><Check className="h-3.5 w-3.5" />Enregistré</span>}
+                                    <Button type="submit" disabled={savingInfo}>
+                                        {savingInfo ? <Loader2 className="h-4 w-4 animate-spin" /> : <Check className="h-4 w-4" />}
+                                        Enregistrer
+                                    </Button>
+                                </div>
+                            </form>
+                        ) : (
+                            <dl className="grid gap-4 text-sm sm:grid-cols-2">
+                                {[
+                                    ['Artiste', song.artist || '—'],
+                                    ['Durée', formatDuration(song.duration_seconds)],
+                                    ['Tonalité', song.song_key || '—'],
+                                    ['Tempo', song.bpm ? `${song.bpm} BPM` : '—'],
+                                    ['Capodastre', song.capo ? `Case ${song.capo}` : 'Sans capo'],
+                                ].map(([k, v]) => (
+                                    <div key={k}><dt className={labelClass}>{k}</dt><dd className="mt-1 text-cream">{v}</dd></div>
+                                ))}
+                                {song.notes ? (
+                                    <div className="sm:col-span-2">
+                                        <dt className={cn(labelClass, 'flex items-center gap-1.5')}><StickyNote className="h-3 w-3" />Notes du groupe</dt>
+                                        <dd className="mt-1 whitespace-pre-wrap text-cream">{song.notes}</dd>
+                                    </div>
+                                ) : null}
+                            </dl>
+                        )
+                    )}
                 </div>
                 {confirmUi}
             </DialogContent>

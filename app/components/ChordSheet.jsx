@@ -1,142 +1,366 @@
 'use client';
 
-// Affiche des paroles au format ChordPro (`[Am]paroles`) avec les accords
-// alignés au-dessus du texte, transposition ±demi-ton et défilement auto.
-// Le texte sans accords s'affiche simplement comme des paroles.
+// Grille paroles + accords. Accepte le ChordPro (« [Am]paroles ») et le
+// copier-coller Ultimate Guitar (accords au-dessus des paroles) : tout passe
+// par lib/chords.js.
+//
+// - les accords sont posés au-dessus de la bonne syllabe ET le texte revient à
+//   la ligne normalement (un mot n'est jamais coupé par un accord)
+// - transposition ±demi-ton avec la bonne orthographe (F → Bb, pas A#),
+//   enregistrable pour tout le groupe
+// - taille du texte, mode « paroles seules » (chanteurs), défilement auto
+//   fluide calé sur la durée du morceau
+// - `stage` : mode scène plein écran (gros texte, barre en bas, raccourcis)
 
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Minus, Plus, RotateCcw, ChevronsDown } from 'lucide-react';
+import { Minus, Plus, RotateCcw, Play, Pause, Save, Check, Loader2 } from 'lucide-react';
 import { cn } from '@/lib/utils';
+import { parseSheet, transposeChord, preferFlats, wordsOf, isChord } from '@/lib/chords';
+import { useLocalState } from '@/lib/repertoire';
 
-const SHARP = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'];
-const FLAT_TO_SHARP = { Db: 'C#', Eb: 'D#', Gb: 'F#', Ab: 'G#', Bb: 'A#', Cb: 'B', Fb: 'E' };
+const SIZES = [13, 15, 17, 20, 24, 28, 34, 40];
+const RATES = [0.5, 0.75, 1, 1.25, 1.5, 2, 2.5];
 
-function transposeOne(chord, steps) {
-    const m = chord.match(/^([A-G][#b]?)(.*)$/);
-    if (!m) return chord;
-    let root = m[1];
-    if (root.length === 2 && root[1] === 'b') root = FLAT_TO_SHARP[root] || root;
-    let idx = SHARP.indexOf(root);
-    if (idx === -1) return chord;
-    idx = (((idx + steps) % 12) + 12) % 12;
-    return SHARP[idx] + m[2];
+function Pill({ children, className }) {
+    return (
+        <div className={cn('flex h-9 items-center gap-0.5 rounded-lg border border-white/10 bg-white/[0.04] p-1', className)}>
+            {children}
+        </div>
+    );
 }
 
-// Transpose un accord complet, slash inclus (ex. "F/G", "C#m7/G#").
-function transposeChord(token, steps) {
-    if (!steps) return token;
-    const [main, bass] = token.split('/');
-    const tx = transposeOne(main, steps);
-    return bass ? `${tx}/${transposeOne(bass, steps)}` : tx;
+function IconBtn({ label, onClick, children, active, disabled }) {
+    return (
+        <button
+            type="button"
+            onClick={onClick}
+            aria-label={label}
+            title={label}
+            disabled={disabled}
+            className={cn(
+                'flex h-7 min-w-7 items-center justify-center rounded-md px-1.5 text-muted-foreground transition-colors hover:bg-white/[0.07] hover:text-cream focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/60 disabled:pointer-events-none disabled:opacity-40',
+                active && 'bg-signal/15 text-signal hover:bg-signal/20 hover:text-signal'
+            )}
+        >
+            {children}
+        </button>
+    );
 }
 
-// Découpe une ligne ChordPro en une ligne d'accords + une ligne de paroles,
-// alignées caractère par caractère (police mono).
-function parseLine(line, steps) {
-    let lyrics = '';
-    let chords = '';
-    let i = 0;
-    while (i < line.length) {
-        if (line[i] === '[') {
-            const end = line.indexOf(']', i);
-            if (end !== -1) {
-                const chord = transposeChord(line.slice(i + 1, end), steps);
-                while (chords.length < lyrics.length) chords += ' ';
-                chords += chord + ' ';
-                i = end + 1;
-                continue;
-            }
-        }
-        lyrics += line[i];
-        i += 1;
-    }
-    return { chords: chords.replace(/\s+$/, ''), lyrics };
-}
+export default function ChordSheet({
+    source,
+    songKey = '',
+    capo = 0,
+    duration = null,
+    transpose = 0,
+    onSaveTranspose,
+    saveLabel = 'Pour le groupe',
+    stage = false,
+    compact = false,
+    fill = false,
+    className,
+}) {
+    const sheet = useMemo(() => parseSheet(source), [source]);
+    const [steps, setSteps] = useState(transpose || 0);
+    useEffect(() => { setSteps(transpose || 0); }, [transpose]);
 
-export default function ChordSheet({ source }) {
-    const [steps, setSteps] = useState(0);
-    const [auto, setAuto] = useState(false);
-    const [speed, setSpeed] = useState(2);
+    const [sizeIdx, setSizeIdx] = useLocalState(stage ? 'stage:size' : 'sheet:size', stage ? 4 : 1);
+    const [lyricsOnly, setLyricsOnly] = useLocalState('sheet:lyricsOnly', false);
+    const [scrolling, setScrolling] = useState(false);
+    const [rateIdx, setRateIdx] = useState(2);
+    const [savingKey, setSavingKey] = useState('idle'); // idle | saving | saved
     const scrollRef = useRef(null);
 
-    const lines = useMemo(
-        () => (source || '').split('\n').map((l) => parseLine(l, steps)),
-        [source, steps]
-    );
+    const size = SIZES[Math.min(SIZES.length - 1, Math.max(0, sizeIdx))];
+    const rate = RATES[rateIdx];
+    const showChords = sheet.hasChords && !lyricsOnly;
 
+    // Tonalité de référence : celle saisie, sinon {key:} du ChordPro, sinon le 1er accord.
+    const declaredKey = songKey && isChord(songKey) ? songKey : (sheet.meta.key && isChord(sheet.meta.key) ? sheet.meta.key : '');
+    const refKey = declaredKey || sheet.chords[0] || '';
+    const useFlats = preferFlats({ key: refKey, steps, chords: sheet.chords });
+    const tx = (c) => (steps ? transposeChord(c, steps, useFlats) : c);
+    const capoValue = Number(capo || sheet.meta.capo || 0);
+
+    // ---- défilement auto (rAF, position flottante → mouvement fluide)
     useEffect(() => {
-        if (!auto) return undefined;
+        if (!scrolling) return undefined;
         const el = scrollRef.current;
         if (!el) return undefined;
-        const id = setInterval(() => {
-            el.scrollTop += 1;
-            if (el.scrollTop + el.clientHeight >= el.scrollHeight - 1) setAuto(false);
-        }, 120 - speed * 18);
-        return () => clearInterval(id);
-    }, [auto, speed]);
+        const max = el.scrollHeight - el.clientHeight;
+        if (max <= 2) { setScrolling(false); return undefined; }
+        // vitesse ×1 : toute la grille défile en ~85 % de la durée du morceau
+        const base = duration ? Math.max(2, max / (duration * 0.85)) : 24 + size; // px/s
+        let pos = el.scrollTop;
+        let last = performance.now();
+        let raf = 0;
+        const tick = (now) => {
+            const dt = Math.min(0.1, (now - last) / 1000);
+            last = now;
+            pos += base * rate * dt;
+            el.scrollTop = pos;
+            if (pos >= el.scrollHeight - el.clientHeight - 1) { setScrolling(false); return; }
+            raf = requestAnimationFrame(tick);
+        };
+        raf = requestAnimationFrame(tick);
+        // l'utilisateur reprend la main → on s'arrête
+        const stop = () => setScrolling(false);
+        el.addEventListener('wheel', stop, { passive: true });
+        el.addEventListener('touchstart', stop, { passive: true });
+        return () => {
+            cancelAnimationFrame(raf);
+            el.removeEventListener('wheel', stop);
+            el.removeEventListener('touchstart', stop);
+        };
+    }, [scrolling, rate, duration, size]);
 
-    const stepLabel = steps === 0 ? 'Tonalité' : steps > 0 ? `+${steps}` : `${steps}`;
-    const ctrlBtn = 'flex h-7 w-7 items-center justify-center rounded text-muted-foreground transition-colors hover:text-cream';
+    const toggleScroll = () => {
+        const el = scrollRef.current;
+        if (!scrolling && el && el.scrollTop >= el.scrollHeight - el.clientHeight - 2) el.scrollTop = 0; // relancer depuis le début
+        setScrolling((s) => !s);
+    };
 
-    return (
-        <div className="flex flex-col gap-3">
-            {/* Contrôles : transposition + défilement */}
-            <div className="flex flex-wrap items-center gap-2">
-                <div className="flex items-center gap-1 rounded-md border border-border bg-panel/60 p-1">
-                    <button type="button" className={ctrlBtn} onClick={() => setSteps((s) => s - 1)} aria-label="Transposer vers le bas">
+    // ---- raccourcis clavier (mode scène)
+    useEffect(() => {
+        if (!stage) return undefined;
+        const onKey = (e) => {
+            if (e.target.closest?.('input, textarea, select, [contenteditable="true"]')) return;
+            if (e.key === ' ') { e.preventDefault(); toggleScroll(); }
+            else if (e.key === 'ArrowUp') { e.preventDefault(); setRateIdx((i) => Math.min(RATES.length - 1, i + 1)); }
+            else if (e.key === 'ArrowDown') { e.preventDefault(); setRateIdx((i) => Math.max(0, i - 1)); }
+            else if (e.key === '+' || e.key === '=') setSizeIdx((i) => Math.min(SIZES.length - 1, i + 1));
+            else if (e.key === '-' || e.key === '_') setSizeIdx((i) => Math.max(0, i - 1));
+            else if (e.key.toLowerCase() === 't') setSteps((s) => (s >= 11 ? 0 : s + 1));
+        };
+        window.addEventListener('keydown', onKey);
+        return () => window.removeEventListener('keydown', onKey);
+    }); // dépend de toggleScroll (état courant) : on ré-attache à chaque rendu
+
+    const changeSteps = (d) => {
+        setSavingKey('idle');
+        setSteps((s) => {
+            const n = s + d;
+            return n > 11 ? n - 12 : n < -11 ? n + 12 : n;
+        });
+    };
+
+    const saveTranspose = async () => {
+        if (!onSaveTranspose) return;
+        setSavingKey('saving');
+        try {
+            await onSaveTranspose(steps);
+            setSavingKey('saved');
+            setTimeout(() => setSavingKey('idle'), 1600);
+        } catch {
+            setSavingKey('idle');
+        }
+    };
+
+    const stepLabel = steps === 0 ? '±0' : steps > 0 ? `+${steps}` : `${steps}`;
+    const keyLabel = refKey
+        ? (steps ? `${refKey} → ${transposeChord(refKey, steps, useFlats)}` : refKey)
+        : stepLabel;
+
+    // ------------------------------------------------------------------ barre d'outils
+    const toolbar = (
+        <div
+            className={cn(
+                'flex flex-wrap items-center gap-2',
+                stage && 'glass-float pointer-events-auto rounded-2xl p-2 shadow-2xl'
+            )}
+        >
+            {sheet.hasChords && (
+                <Pill>
+                    <IconBtn label="Transposer d'un demi-ton vers le bas" onClick={() => changeSteps(-1)}>
                         <Minus className="h-3.5 w-3.5" />
-                    </button>
-                    <span className="min-w-[58px] text-center font-mono text-xs font-semibold text-cream">{stepLabel}</span>
-                    <button type="button" className={ctrlBtn} onClick={() => setSteps((s) => s + 1)} aria-label="Transposer vers le haut">
+                    </IconBtn>
+                    <span
+                        className="min-w-[64px] px-1 text-center font-mono text-xs font-semibold text-cream"
+                        title={declaredKey ? 'Tonalité' : refKey ? 'Tonalité devinée d\'après le premier accord' : 'Transposition'}
+                    >
+                        {keyLabel}
+                        {refKey && steps !== 0 && (
+                            <span className="ml-1 text-[10px] text-muted-foreground">({stepLabel})</span>
+                        )}
+                    </span>
+                    <IconBtn label="Transposer d'un demi-ton vers le haut" onClick={() => changeSteps(1)}>
                         <Plus className="h-3.5 w-3.5" />
-                    </button>
-                    {steps !== 0 && (
-                        <button type="button" className={ctrlBtn} onClick={() => setSteps(0)} title="Tonalité d'origine">
+                    </IconBtn>
+                    {steps !== (transpose || 0) && (
+                        <IconBtn label="Revenir à la tonalité du groupe" onClick={() => { setSteps(transpose || 0); setSavingKey('idle'); }}>
                             <RotateCcw className="h-3.5 w-3.5" />
+                        </IconBtn>
+                    )}
+                    {onSaveTranspose && (steps !== (transpose || 0) || savingKey === 'saved') && (
+                        <button
+                            type="button"
+                            onClick={saveTranspose}
+                            disabled={savingKey === 'saving'}
+                            className={cn(
+                                'ml-0.5 flex h-7 items-center gap-1 rounded-md px-2 text-[11px] font-semibold transition-colors',
+                                savingKey === 'saved' ? 'bg-chart-3/15 text-chart-3' : 'bg-signal/15 text-signal hover:bg-signal/25'
+                            )}
+                            title="Tout le groupe verra le morceau dans cette tonalité"
+                        >
+                            {savingKey === 'saving' ? <Loader2 className="h-3 w-3 animate-spin" /> : savingKey === 'saved' ? <Check className="h-3 w-3" /> : <Save className="h-3 w-3" />}
+                            {savingKey === 'saved' ? 'Enregistré' : saveLabel}
                         </button>
                     )}
-                </div>
+                </Pill>
+            )}
 
-                <button
-                    type="button"
-                    onClick={() => setAuto((a) => !a)}
+            <Pill>
+                <IconBtn label="Texte plus petit" onClick={() => setSizeIdx((i) => Math.max(0, i - 1))} disabled={sizeIdx <= 0}>
+                    <span className="text-[11px] font-bold">A</span>
+                </IconBtn>
+                <IconBtn label="Texte plus grand" onClick={() => setSizeIdx((i) => Math.min(SIZES.length - 1, i + 1))} disabled={sizeIdx >= SIZES.length - 1}>
+                    <span className="text-[15px] font-bold leading-none">A</span>
+                </IconBtn>
+            </Pill>
+
+            {sheet.hasChords && (
+                <Pill>
+                    <IconBtn label="Afficher les accords" active={!lyricsOnly} onClick={() => setLyricsOnly(false)}>
+                        <span className="px-1 text-[11px] font-semibold">Accords</span>
+                    </IconBtn>
+                    <IconBtn label="Paroles seules (pour le chant)" active={lyricsOnly} onClick={() => setLyricsOnly(true)}>
+                        <span className="px-1 text-[11px] font-semibold">Paroles</span>
+                    </IconBtn>
+                </Pill>
+            )}
+
+            <Pill className={cn(scrolling && 'border-signal/40')}>
+                <IconBtn label={scrolling ? 'Arrêter le défilement' : 'Défilement automatique'} onClick={toggleScroll} active={scrolling}>
+                    {scrolling ? <Pause className="h-3.5 w-3.5" /> : <Play className="h-3.5 w-3.5" />}
+                    <span className="ml-1 hidden text-[11px] font-semibold sm:inline">Défiler</span>
+                </IconBtn>
+                <IconBtn label="Ralentir" onClick={() => setRateIdx((i) => Math.max(0, i - 1))} disabled={rateIdx <= 0}>
+                    <Minus className="h-3 w-3" />
+                </IconBtn>
+                <span className="min-w-[34px] text-center font-mono text-[11px] text-muted-foreground">×{rate}</span>
+                <IconBtn label="Accélérer" onClick={() => setRateIdx((i) => Math.min(RATES.length - 1, i + 1))} disabled={rateIdx >= RATES.length - 1}>
+                    <Plus className="h-3 w-3" />
+                </IconBtn>
+            </Pill>
+
+            {capoValue > 0 && (
+                <span className="rounded-md border border-signal/30 bg-signal/10 px-2 py-1 font-mono text-[11px] font-semibold text-signal">
+                    Capo {capoValue}
+                </span>
+            )}
+        </div>
+    );
+
+    // ------------------------------------------------------------------ grille
+    const renderLine = (line, key) => {
+        if (line.empty) return <div key={key} style={{ height: '0.75em' }} aria-hidden="true" />;
+        if (line.comment) {
+            return (
+                <div key={key} className="my-[0.3em] text-[0.85em] italic text-muted-foreground">
+                    {line.comment}
+                </div>
+            );
+        }
+        if (line.chordOnly) {
+            if (!showChords) return null;
+            return (
+                <div key={key} className="mb-[0.45em] flex flex-wrap gap-x-[1.1em] gap-y-1 font-mono text-[0.9em] font-semibold text-signal">
+                    {line.segments.filter((s) => s.chord).map((s, i) => <span key={i}>{tx(s.chord)}</span>)}
+                </div>
+            );
+        }
+        const hasChords = showChords && line.segments.some((s) => s.chord);
+        if (!hasChords) {
+            return (
+                <div key={key} className="mb-[0.2em] whitespace-pre-wrap leading-[1.45] text-cream/95">
+                    {line.segments.map((s) => s.text).join('')}
+                </div>
+            );
+        }
+        return (
+            <div key={key} className="mb-[0.35em] leading-[1.3]">
+                {wordsOf(line.segments).map((word, wi) => (
+                    <span key={wi} className="inline-flex items-end align-bottom">
+                        {word.map((p, pi) => (
+                            <span key={pi} className="inline-flex flex-col">
+                                {/* marge seulement si l'accord est plus large que sa syllabe
+                                    (sinon deux accords se colleraient ; ailleurs elle créerait un trou) */}
+                                <span className={cn('h-[1.3em] whitespace-pre font-mono text-[0.86em] font-semibold leading-[1.5] text-signal', p.chord && p.text.length <= tx(p.chord).length && 'pr-[0.4em]')}>
+                                    {p.chord ? tx(p.chord) : ' '}
+                                </span>
+                                <span className="whitespace-pre text-cream/95">{p.text || ' '}</span>
+                            </span>
+                        ))}
+                    </span>
+                ))}
+            </div>
+        );
+    };
+
+    const grid = (
+        <div style={{ fontSize: `${size}px` }} className="select-text">
+            {sheet.sections
+                // paroles seules : une section faite uniquement d'accords (intro, solo) disparaît
+                .filter((sec) => showChords || sec.lines.some((l) => l.comment || (!l.empty && !l.chordOnly)))
+                .map((sec, si) => (
+                <section
+                    key={si}
                     className={cn(
-                        'flex items-center gap-1.5 rounded-md border px-2.5 py-1.5 text-[11px] font-medium uppercase tracking-wider transition-colors',
-                        auto ? 'border-signal/50 bg-signal/15 text-signal' : 'border-border bg-panel/60 text-muted-foreground hover:text-cream'
+                        si > 0 && 'mt-[1.05em]',
+                        sec.chorus && 'rounded-r-lg border-l-2 border-signal/60 bg-signal/[0.045] py-[0.45em] pl-[0.85em] pr-2'
                     )}
                 >
-                    <ChevronsDown className="h-3.5 w-3.5" />
-                    Défilement
-                </button>
+                    {sec.label && (
+                        <div className={cn(
+                            'mb-[0.45em] flex items-center gap-2 text-[0.62em] font-semibold uppercase tracking-[0.16em]',
+                            sec.chorus ? 'text-signal' : 'text-muted-foreground'
+                        )}>
+                            <span className={cn('h-1.5 w-1.5 rounded-full', sec.chorus ? 'bg-signal' : 'bg-muted-foreground/60')} />
+                            {sec.label}
+                        </div>
+                    )}
+                    {sec.lines.map((ln, li) => renderLine(ln, li))}
+                </section>
+            ))}
+        </div>
+    );
 
-                {auto && (
-                    <div className="flex items-center gap-1 rounded-md border border-border bg-panel/60 p-1">
-                        <button type="button" className={ctrlBtn} onClick={() => setSpeed((s) => Math.max(1, s - 1))} aria-label="Ralentir">
-                            <Minus className="h-3.5 w-3.5" />
-                        </button>
-                        <span className="min-w-[28px] text-center font-mono text-xs text-muted-foreground">×{speed}</span>
-                        <button type="button" className={ctrlBtn} onClick={() => setSpeed((s) => Math.min(5, s + 1))} aria-label="Accélérer">
-                            <Plus className="h-3.5 w-3.5" />
-                        </button>
-                    </div>
-                )}
-            </div>
-
-            {/* Grille */}
-            <div ref={scrollRef} className="max-h-[420px] overflow-y-auto rounded-lg border border-border bg-panel p-4">
-                <div className="font-mono text-[13px] leading-tight">
-                    {lines.map((ln, i) => {
-                        if (!ln.chords && !ln.lyrics) return <div key={i} className="h-4" />;
-                        return (
-                            <div key={i} className="mb-1.5">
-                                {ln.chords && (
-                                    <div className="whitespace-pre font-semibold text-signal">{ln.chords}</div>
-                                )}
-                                <div className="whitespace-pre-wrap text-cream/90">{ln.lyrics || ' '}</div>
-                            </div>
-                        );
-                    })}
+    if (stage) {
+        return (
+            <div className={cn('relative flex min-h-0 flex-1 flex-col', className)}>
+                <div ref={scrollRef} className="min-h-0 flex-1 overflow-y-auto px-5 pb-40 pt-6 sm:px-10 md:px-16">
+                    <div className="mx-auto max-w-5xl">{grid}</div>
                 </div>
+                <div className="pointer-events-none absolute inset-x-0 bottom-0 flex justify-center px-3 pb-[calc(1rem+env(safe-area-inset-bottom))]">
+                    {toolbar}
+                </div>
+            </div>
+        );
+    }
+
+    if (compact) return <div className={className}>{grid}</div>;
+
+    return (
+        <div className={cn('flex flex-col gap-3', fill && 'min-h-0 flex-1', className)}>
+            {toolbar}
+            {showChords && sheet.chords.length > 0 && (
+                <div className="flex flex-wrap items-center gap-1.5">
+                    <span className="mr-1 text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">Accords</span>
+                    {sheet.chords.slice(0, 24).map((c) => (
+                        <span key={c} className="rounded-md border border-white/10 bg-white/[0.04] px-1.5 py-0.5 font-mono text-[11px] font-semibold text-signal">
+                            {tx(c)}
+                        </span>
+                    ))}
+                </div>
+            )}
+            <div
+                ref={scrollRef}
+                className={cn(
+                    'overflow-y-auto rounded-xl border border-white/10 bg-black/25 p-4 sm:p-5',
+                    fill ? 'min-h-[160px] flex-1' : 'max-h-[min(58dvh,560px)]'
+                )}
+            >
+                {grid}
             </div>
         </div>
     );

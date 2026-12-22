@@ -1,0 +1,225 @@
+'use client';
+
+// Mode scène : la grille en plein écran pour jouer en répét ou en concert.
+// - gros texte, barre d'outils flottante en bas, écran maintenu allumé
+// - ← / → (ou une pédale tourne-page) : morceau précédent / suivant
+// - Espace : défilement auto · ↑/↓ : vitesse · +/- : taille · T : transposer
+// Le mini-lecteur YouTube reste visible au-dessus (z-50) pour jouer par-dessus.
+
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
+import { ChevronLeft, ChevronRight, X, Maximize2, Minimize2, Play, Keyboard, Music, StickyNote } from 'lucide-react';
+import ChordSheet from '@/app/components/ChordSheet';
+import { usePlayer } from '@/app/contexts/PlayerContext';
+import { youtubeId } from '@/lib/youtube';
+import { useCover, statusOf } from '@/lib/repertoire';
+import { cn } from '@/lib/utils';
+
+function useWakeLock(active) {
+    useEffect(() => {
+        if (!active || typeof navigator === 'undefined' || !navigator.wakeLock) return undefined;
+        let lock = null;
+        let released = false;
+        const request = async () => {
+            try { lock = await navigator.wakeLock.request('screen'); } catch { /* refusé : sans gravité */ }
+        };
+        const onVisible = () => { if (document.visibilityState === 'visible' && !released) request(); };
+        request();
+        document.addEventListener('visibilitychange', onVisible);
+        return () => {
+            released = true;
+            document.removeEventListener('visibilitychange', onVisible);
+            lock?.release?.().catch(() => {});
+        };
+    }, [active]);
+}
+
+export default function StageMode({ songs, index, onIndexChange, onClose, transposeFor, onSaveTranspose, saveLabel, accent = '#FFAA2B' }) {
+    const song = songs[index];
+    const [dir, setDir] = useState(0); // -1 précédent, 1 suivant : sens de l'animation
+    const [isFull, setIsFull] = useState(false);
+    const [showKeys, setShowKeys] = useState(false);
+    const { play, current } = usePlayer();
+    const rootRef = useRef(null);
+    const cover = useCover(song);
+    useWakeLock(true);
+
+    const go = useCallback((d) => {
+        const next = index + d;
+        if (next < 0 || next >= songs.length) return;
+        setDir(d);
+        onIndexChange(next);
+    }, [index, songs.length, onIndexChange]);
+
+    // Clavier : navigation entre morceaux + fermeture
+    useEffect(() => {
+        const onKey = (e) => {
+            if (e.target.closest?.('input, textarea, select')) return;
+            if (e.key === 'ArrowRight') { e.preventDefault(); go(1); }
+            else if (e.key === 'ArrowLeft') { e.preventDefault(); go(-1); }
+            else if (e.key === 'Escape' && !document.fullscreenElement) onClose();
+            else if (e.key === '?') setShowKeys((s) => !s);
+        };
+        window.addEventListener('keydown', onKey);
+        return () => window.removeEventListener('keydown', onKey);
+    }, [go, onClose]);
+
+    // Pas de défilement de la page derrière
+    useEffect(() => {
+        const prev = document.body.style.overflow;
+        document.body.style.overflow = 'hidden';
+        return () => { document.body.style.overflow = prev; };
+    }, []);
+
+    useEffect(() => {
+        const onFs = () => setIsFull(Boolean(document.fullscreenElement));
+        document.addEventListener('fullscreenchange', onFs);
+        return () => {
+            document.removeEventListener('fullscreenchange', onFs);
+            if (document.fullscreenElement) document.exitFullscreen?.().catch(() => {});
+        };
+    }, []);
+
+    const toggleFull = () => {
+        if (document.fullscreenElement) document.exitFullscreen?.().catch(() => {});
+        else rootRef.current?.requestFullscreen?.().catch(() => {});
+    };
+
+    if (!song || typeof document === 'undefined') return null;
+
+    const vid = youtubeId(song.youtube_url);
+    const isCurrent = current?.videoId && current.videoId === vid;
+    const status = song.status ? statusOf(song.status) : null;
+
+    const navBtn = 'flex h-10 w-10 items-center justify-center rounded-xl border border-white/10 bg-white/[0.04] text-muted-foreground transition hover:bg-white/[0.08] hover:text-cream disabled:pointer-events-none disabled:opacity-30';
+
+    return createPortal(
+        <div
+            ref={rootRef}
+            role="dialog"
+            aria-modal="true"
+            aria-label={`Mode scène — ${song.title}`}
+            className="fixed inset-0 z-[48] flex flex-col bg-console text-foreground animate-in fade-in duration-200"
+        >
+            <div className="console-fx pointer-events-none absolute inset-0" aria-hidden="true" />
+
+            {/* En-tête */}
+            <header className="relative z-10 flex items-center gap-3 border-b border-white/10 bg-black/30 px-3 py-2.5 backdrop-blur-xl sm:px-5">
+                <button type="button" onClick={onClose} className={navBtn} aria-label="Quitter le mode scène" title="Quitter (Échap)">
+                    <X className="h-5 w-5" />
+                </button>
+
+                <div className="flex min-w-0 flex-1 items-center gap-3">
+                    <div
+                        className="hidden h-11 w-11 shrink-0 items-center justify-center overflow-hidden rounded-lg border border-white/10 sm:flex"
+                        style={{ backgroundColor: `${accent}22`, color: accent }}
+                    >
+                        {cover ? <img src={cover} alt="" className="h-full w-full object-cover" /> : <Music className="h-5 w-5" />}
+                    </div>
+                    <div key={song.id} className="min-w-0 animate-in fade-in slide-in-from-bottom-1 duration-300">
+                        <div className="truncate font-caps text-xl uppercase leading-tight text-cream sm:text-2xl">{song.title}</div>
+                        <div className="flex items-center gap-2 truncate text-xs text-muted-foreground">
+                            <span className="truncate">{song.artist}</span>
+                            {song.bpm ? <span className="font-mono">· {song.bpm} BPM</span> : null}
+                            {status && (
+                                <span className="hidden items-center gap-1 sm:inline-flex">
+                                    · <span className="h-1.5 w-1.5 rounded-full" style={{ backgroundColor: status.color }} /> {status.short}
+                                </span>
+                            )}
+                        </div>
+                    </div>
+                </div>
+
+                {vid && (
+                    <button
+                        type="button"
+                        onClick={() => play({ videoId: vid, title: song.title, artist: song.artist })}
+                        className={cn(navBtn, 'w-auto gap-2 px-3', isCurrent && 'border-signal/40 text-signal')}
+                        title="Écouter en jouant (mini-lecteur)"
+                    >
+                        <Play className="h-4 w-4" />
+                        <span className="hidden text-xs font-semibold md:inline">{isCurrent ? 'En lecture' : 'Écouter'}</span>
+                    </button>
+                )}
+
+                <div className="flex items-center gap-1.5">
+                    <button type="button" className={navBtn} onClick={() => go(-1)} disabled={index <= 0} aria-label="Morceau précédent" title="Précédent (←)">
+                        <ChevronLeft className="h-5 w-5" />
+                    </button>
+                    <span className="min-w-[44px] text-center font-mono text-xs text-muted-foreground">
+                        {index + 1}/{songs.length}
+                    </span>
+                    <button type="button" className={navBtn} onClick={() => go(1)} disabled={index >= songs.length - 1} aria-label="Morceau suivant" title="Suivant (→)">
+                        <ChevronRight className="h-5 w-5" />
+                    </button>
+                </div>
+
+                <button type="button" className={cn(navBtn, 'hidden sm:flex')} onClick={() => setShowKeys((s) => !s)} aria-label="Raccourcis clavier" title="Raccourcis clavier (?)">
+                    <Keyboard className="h-4 w-4" />
+                </button>
+                <button type="button" className={navBtn} onClick={toggleFull} aria-label={isFull ? 'Quitter le plein écran' : 'Plein écran'} title="Plein écran">
+                    {isFull ? <Minimize2 className="h-4 w-4" /> : <Maximize2 className="h-4 w-4" />}
+                </button>
+            </header>
+
+            {showKeys && (
+                <div className="glass absolute right-4 top-16 z-20 w-64 rounded-xl p-4 text-xs animate-in fade-in zoom-in-95 duration-150">
+                    <div className="mb-2 font-semibold text-cream">Raccourcis</div>
+                    {[
+                        ['Espace', 'Défilement auto'],
+                        ['↑ / ↓', 'Vitesse du défilement'],
+                        ['← / →', 'Morceau précédent / suivant'],
+                        ['+ / −', 'Taille du texte'],
+                        ['T', 'Transposer d\'un demi-ton'],
+                        ['Échap', 'Quitter'],
+                    ].map(([k, v]) => (
+                        <div key={k} className="flex items-center justify-between py-1 text-muted-foreground">
+                            <span>{v}</span>
+                            <kbd className="rounded border border-white/15 bg-white/[0.06] px-1.5 py-0.5 font-mono text-[10px] text-cream">{k}</kbd>
+                        </div>
+                    ))}
+                    <p className="mt-2 text-[11px] leading-relaxed text-muted-foreground/80">Une pédale tourne-page Bluetooth (flèches) marche aussi.</p>
+                </div>
+            )}
+
+            {/* Grille : clé = morceau → état remis à zéro + animation à chaque changement */}
+            <div
+                key={song.id}
+                className={cn(
+                    'relative z-10 flex min-h-0 flex-1 flex-col animate-in fade-in duration-300',
+                    dir > 0 && 'slide-in-from-right-6',
+                    dir < 0 && 'slide-in-from-left-6',
+                    current && 'pb-16'
+                )}
+            >
+                {song.notes ? (
+                    <div className="px-5 pt-4 sm:px-10 md:px-16">
+                        <div className="mx-auto flex max-w-5xl items-start gap-2 text-sm text-muted-foreground">
+                            <StickyNote className="mt-0.5 h-4 w-4 shrink-0 text-signal" />
+                            <p className="whitespace-pre-wrap">{song.notes}</p>
+                        </div>
+                    </div>
+                ) : null}
+                {song.lyrics?.trim() ? (
+                    <ChordSheet
+                        stage
+                        source={song.lyrics}
+                        songKey={song.song_key}
+                        capo={song.capo}
+                        duration={song.duration_seconds}
+                        transpose={transposeFor ? transposeFor(song) : song.transpose || 0}
+                        onSaveTranspose={onSaveTranspose ? (steps) => onSaveTranspose(song, steps) : undefined}
+                        saveLabel={saveLabel}
+                    />
+                ) : (
+                    <div className="flex flex-1 flex-col items-center justify-center gap-2 text-center text-muted-foreground">
+                        <Music className="h-10 w-10 opacity-40" />
+                        <p>Pas encore de paroles ni d&apos;accords pour ce morceau.</p>
+                        <p className="text-xs">Ajoute-les depuis la fiche du morceau.</p>
+                    </div>
+                )}
+            </div>
+        </div>,
+        document.body
+    );
+}

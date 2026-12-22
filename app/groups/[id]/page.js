@@ -9,18 +9,19 @@ import LoginPage from '@/app/login/LoginPage';
 import Avatar from '@/app/components/Avatar';
 import AddRepertoireSongModal from '@/app/components/AddRepertoireSongModal';
 import SongDetailsModal from '@/app/components/SongDetailsModal';
+import RepertoirePanel from '@/app/components/RepertoirePanel';
+import StageMode from '@/app/components/StageMode';
 import { cn } from '@/lib/utils';
 import {
-    Music, Users, CalendarDays, Pencil, Plus, ArrowLeft, Loader2,
-    Play, Guitar, FileText, AlertTriangle, Trash2,
+    Music, Users, CalendarDays, Pencil, ArrowLeft, Loader2, AlertTriangle,
 } from 'lucide-react';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/app/components/ui/dialog';
 import { Input } from '@/app/components/ui/input';
 import { Button } from '@/app/components/ui/button';
 import { ImageUpload } from '@/app/components/ui/image-upload';
 import { usePlayer } from '@/app/contexts/PlayerContext';
-import { youtubeId } from '@/lib/youtube';
 import { useConfirm } from '@/app/components/ui/confirm-dialog';
+import { useRepertoireV2, updateSong, deleteSong, readLocal, writeLocal } from '@/lib/repertoire';
 
 const GROUP_COLORS = [
     { color: '#8B5CF6', label: 'Violet' },
@@ -48,6 +49,9 @@ export default function GroupPage() {
 
     const [showAddSong, setShowAddSong] = useState(false);
     const [selectedSong, setSelectedSong] = useState(null);
+    const [stage, setStage] = useState(null); // { songs, index }
+    const [highlightId, setHighlightId] = useState(null);
+    const v2 = useRepertoireV2();
     const [showEdit, setShowEdit] = useState(false);
     const [editName, setEditName] = useState('');
     const [editDesc, setEditDesc] = useState('');
@@ -181,37 +185,57 @@ export default function GroupPage() {
         }
     };
 
+    // ---- répertoire
+    const patchSong = (next) => setRepertoire((list) => list.map((x) => (x.id === next.id ? { ...x, ...next } : x)));
+
     const handleDeleteSong = async (song) => {
         const ok = await confirm({
             title: `Supprimer « ${song.title} » ?`,
-            description: 'Le morceau sera retiré du répertoire du groupe.',
+            description: 'Le morceau sera retiré du répertoire du groupe (avec ses paroles et accords).',
             actionLabel: 'Supprimer',
             destructive: true,
         });
         if (!ok) return;
-        try {
-            const { error } = await supabase.from('group_repertoire').delete().eq('id', song.id);
-            if (error) {
-                await notice({ title: 'La suppression a échoué', description: error.message });
-                return;
-            }
-            fetchAll();
-        } catch (err) {
-            console.error('Exception handleDeleteSong:', err);
-            await notice({ title: 'La suppression a échoué', description: 'Erreur inattendue — réessaie.' });
+        const { error } = await deleteSong(song.id);
+        if (error) {
+            await notice({ title: 'La suppression a échoué', description: error.message });
+            return;
         }
+        setRepertoire((list) => list.filter((x) => x.id !== song.id));
+    };
+
+    const handleStatusChange = async (song, status) => {
+        patchSong({ ...song, status });
+        const { error } = await updateSong(song.id, { status });
+        if (error) {
+            patchSong(song);
+            await notice({ title: 'Statut non enregistré', description: error.message });
+        }
+    };
+
+    // Tonalité choisie : pour tout le groupe si la base le permet, sinon mémorisée sur cet appareil.
+    const transposeFor = (song) => (v2 ? song.transpose || 0 : readLocal(`transpose:${song.id}`, 0));
+    const saveTranspose = async (song, steps) => {
+        if (v2) {
+            const { error } = await updateSong(song.id, { transpose: steps });
+            if (error) throw error;
+            patchSong({ ...song, transpose: steps });
+        } else {
+            writeLocal(`transpose:${song.id}`, steps);
+            setRepertoire((list) => [...list]); // re-rendu
+        }
+    };
+
+    const openStage = (songs, index = 0) => {
+        if (!songs?.length) return;
+        setSelectedSong(null);
+        setStage({ songs, index: Math.max(0, index) });
     };
 
     const getEndTime = (startTime, duration) => {
         const [h, m] = startTime.split(':').map(Number);
         const total = h * 60 + m + duration;
         return `${String(Math.floor(total / 60)).padStart(2, '0')}:${String(total % 60).padStart(2, '0')}`;
-    };
-
-    const formatDuration = (seconds) => {
-        const min = Math.floor((seconds || 0) / 60);
-        const sec = (seconds || 0) % 60;
-        return `${min}:${String(sec).padStart(2, '0')}`;
     };
 
     const dayNames = ['Dim', 'Lun', 'Mar', 'Mer', 'Jeu', 'Ven', 'Sam'];
@@ -323,6 +347,24 @@ export default function GroupPage() {
                     {/* Contenu deux colonnes */}
                     <div className="grid grid-cols-1 items-start gap-5 lg:grid-cols-3">
                         <div className="flex flex-col gap-5 lg:col-span-2">
+                            <RepertoirePanel
+                                songs={repertoire}
+                                accent={group.color}
+                                v2={v2}
+                                canAdd={isMyGroup || canEdit}
+                                canModify={isMyGroup || canEdit}
+                                canDelete={canEdit}
+                                highlightId={highlightId}
+                                onAdd={() => setShowAddSong(true)}
+                                onOpen={setSelectedSong}
+                                onStage={openStage}
+                                onPlay={(song, videoId) => play({ videoId, title: song.title, artist: song.artist })}
+                                onStatusChange={handleStatusChange}
+                                onDelete={handleDeleteSong}
+                            />
+                        </div>
+
+                        <div className="flex flex-col gap-5">
                             {/* Prochaines réservations */}
                             <div className="glass rounded-xl p-5">
                                 <div className="mb-4 flex items-center justify-between">
@@ -359,101 +401,6 @@ export default function GroupPage() {
                                 )}
                             </div>
 
-                            {/* Répertoire */}
-                            <div className="glass rounded-xl p-5">
-                                <div className="mb-4 flex items-center justify-between">
-                                    <h2 className="flex items-center gap-2 font-display text-base font-bold tracking-normal text-cream">
-                                        <Guitar className="h-4 w-4 text-signal" />
-                                        Répertoire
-                                        <span className="rounded-full border border-border bg-panel px-2 py-0.5 text-[11px] font-bold text-muted-foreground">
-                                            {repertoire.length}
-                                        </span>
-                                    </h2>
-                                    {isMyGroup && (
-                                        <Button size="sm" onClick={() => setShowAddSong(true)}>
-                                            <Plus className="h-3.5 w-3.5" />
-                                            Ajouter
-                                        </Button>
-                                    )}
-                                </div>
-                                {repertoire.length > 0 ? (
-                                    <table className="w-full border-collapse">
-                                        <thead>
-                                            <tr className="border-b border-border">
-                                                <th className="px-3 py-2 text-left text-[10px] font-medium uppercase tracking-wider text-muted-foreground">Titre</th>
-                                                <th className="px-3 py-2 text-left text-[10px] font-medium uppercase tracking-wider text-muted-foreground">Artiste</th>
-                                                <th className="px-3 py-2 text-left text-[10px] font-medium uppercase tracking-wider text-muted-foreground">Durée</th>
-                                                <th className="px-3 py-2 text-left text-[10px] font-medium uppercase tracking-wider text-muted-foreground">Liens</th>
-                                            </tr>
-                                        </thead>
-                                        <tbody>
-                                            {repertoire.map(song => (
-                                                <tr
-                                                    key={song.id}
-                                                    onClick={() => setSelectedSong(song)}
-                                                    onKeyDown={(e) => {
-                                                        if (e.key === 'Enter' || e.key === ' ') {
-                                                            e.preventDefault();
-                                                            setSelectedSong(song);
-                                                        }
-                                                    }}
-                                                    tabIndex={0}
-                                                    role="button"
-                                                    aria-label={`Voir les détails de ${song.title}`}
-                                                    className="cursor-pointer border-b border-border/60 transition-colors last:border-0 hover:bg-panel/60 focus-visible:bg-panel/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring/60"
-                                                >
-                                                    <td className="px-3 py-2.5 text-sm font-semibold text-cream">{song.title}</td>
-                                                    <td className="px-3 py-2.5 text-sm text-muted-foreground">{song.artist}</td>
-                                                    <td className="px-3 py-2.5 font-mono text-sm text-muted-foreground">{formatDuration(song.duration_seconds)}</td>
-                                                    <td className="px-3 py-2.5" onClick={(e) => e.stopPropagation()}>
-                                                        <div className="flex items-center gap-2.5">
-                                                            {youtubeId(song.youtube_url) ? (
-                                                                <button
-                                                                    type="button"
-                                                                    onClick={(e) => { e.stopPropagation(); play({ videoId: youtubeId(song.youtube_url), title: song.title, artist: song.artist }); }}
-                                                                    title="Jouer dans l'app"
-                                                                    aria-label={`Jouer ${song.title} dans l'app`}
-                                                                    className="flex h-8 w-8 items-center justify-center rounded-md text-muted-foreground transition-colors hover:text-signal"
-                                                                ><Play className="h-4 w-4" /></button>
-                                                            ) : (
-                                                                <a
-                                                                    href={`https://www.youtube.com/results?search_query=${encodeURIComponent(`${song.artist} ${song.title}`)}`}
-                                                                    target="_blank" rel="noopener noreferrer" title="Chercher sur YouTube"
-                                                                    aria-label={`Chercher ${song.title} sur YouTube`}
-                                                                    className="flex h-8 w-8 items-center justify-center rounded-md text-muted-foreground transition-colors hover:text-vu"
-                                                                ><Play className="h-4 w-4" /></a>
-                                                            )}
-                                                            <a
-                                                                href={`https://www.songsterr.com/a/wa/bestMatchForQueryString?s=${encodeURIComponent(song.title)}&a=${encodeURIComponent(song.artist)}`}
-                                                                target="_blank" rel="noopener noreferrer" title="Tablatures Songsterr"
-                                                                aria-label={`Tablatures de ${song.title} sur Songsterr`}
-                                                                className="flex h-8 w-8 items-center justify-center rounded-md text-muted-foreground transition-colors hover:text-signal"
-                                                            ><Guitar className="h-4 w-4" /></a>
-                                                            {song.lyrics && <FileText className="h-4 w-4 text-muted-foreground/60" title="Paroles disponibles" aria-label="Paroles disponibles" />}
-                                                            {canEdit && (
-                                                                <button
-                                                                    type="button"
-                                                                    onClick={(e) => { e.stopPropagation(); handleDeleteSong(song); }}
-                                                                    title="Supprimer du répertoire"
-                                                                    aria-label={`Supprimer ${song.title} du répertoire`}
-                                                                    className="flex h-8 w-8 items-center justify-center rounded-md text-muted-foreground transition-colors hover:text-vu"
-                                                                ><Trash2 className="h-4 w-4" /></button>
-                                                            )}
-                                                        </div>
-                                                    </td>
-                                                </tr>
-                                            ))}
-                                        </tbody>
-                                    </table>
-                                ) : (
-                                    <p className="py-2 text-sm italic text-muted-foreground">
-                                        Aucun morceau pour le moment{isMyGroup ? ' — ajoute le premier.' : '.'}
-                                    </p>
-                                )}
-                            </div>
-                        </div>
-
-                        <div className="flex flex-col gap-5">
                             {/* Membres */}
                             <div className="glass rounded-xl p-5">
                                 <div className="mb-4 flex items-center justify-between">
@@ -566,16 +513,49 @@ export default function GroupPage() {
                     {showAddSong && (
                         <AddRepertoireSongModal
                             groupId={group.id}
+                            existingSongs={repertoire}
                             onClose={() => setShowAddSong(false)}
-                            onSaved={() => { setShowAddSong(false); fetchAll(); }}
+                            onSaved={(created) => {
+                                setShowAddSong(false);
+                                if (created) {
+                                    setRepertoire((list) => [...list, created]);
+                                    setHighlightId(created.id);
+                                    setTimeout(() => setHighlightId((h) => (h === created.id ? null : h)), 2600);
+                                } else {
+                                    fetchAll();
+                                }
+                            }}
                         />
                     )}
                     {selectedSong && (
                         <SongDetailsModal
                             song={selectedSong}
-                            canEdit={canEdit}
+                            accent={group.color}
+                            v2={v2}
+                            canModify={isMyGroup || canEdit}
+                            canDelete={canEdit}
+                            transposeFor={transposeFor}
+                            onSaveTranspose={saveTranspose}
+                            saveLabel={v2 ? 'Pour le groupe' : 'Mémoriser'}
+                            onUpdated={patchSong}
+                            onDeleted={(songId) => setRepertoire((list) => list.filter((x) => x.id !== songId))}
+                            onStage={(song) => {
+                                const list = [...repertoire].sort((a, b) => (a.title || '').localeCompare(b.title || '', 'fr', { sensitivity: 'base' }));
+                                openStage(list, list.findIndex((x) => x.id === song.id));
+                            }}
                             onClose={() => setSelectedSong(null)}
-                            onUpdated={() => fetchAll()}
+                        />
+                    )}
+                    {stage && (
+                        <StageMode
+                            songs={stage.songs.map((s) => repertoire.find((x) => x.id === s.id) || s)}
+                            index={stage.index}
+                            onIndexChange={(index) => setStage((st) => ({ ...st, index }))}
+                            onClose={() => setStage(null)}
+                            transposeFor={transposeFor}
+                            onSaveTranspose={saveTranspose}
+                            saveLabel={v2 ? 'Pour le groupe' : 'Mémoriser'}
+                            accent={group.color}
                         />
                     )}
                     {confirmUi}

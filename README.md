@@ -13,7 +13,11 @@ Plateforme web de gestion de l'association musique **Mecazic** de l'ISAE-Supmeca
 ### Groupes
 - Création de groupe (nom, style musical, couleur) avec adhésion multi-groupes
 - Page de groupe : membres, réservations à venir, répertoire musical
-- Fiche par morceau : paroles récupérées automatiquement, liens YouTube, Songsterr et Ultimate Guitar
+- Ajout d'un morceau en tapant quelques lettres : pochette, album, durée et paroles récupérées automatiquement (iTunes Search + LRCLIB, lyrics.ovh en secours)
+- Grille paroles + accords : ChordPro (`[Am]paroles`) ou copier-coller Ultimate Guitar converti tout seul, sections Couplet/Refrain, transposition (enregistrable pour le groupe), mode « paroles seules », défilement automatique calé sur la durée
+- Statut par morceau (à apprendre / en cours / prêt), tonalité, tempo (tap tempo), capo, notes du groupe ; recherche, filtres et tri du répertoire
+- Mode scène : plein écran pour jouer en répét, écran maintenu allumé, morceau suivant aux flèches (pédale tourne-page), raccourcis clavier
+- Liens YouTube (mini-lecteur qui continue pendant la navigation), Songsterr et Ultimate Guitar
 
 ### Concerts
 - Planification des événements (galas, afterworks, concerts)
@@ -63,7 +67,8 @@ Projet en ligne : `xuokfvfwgwosclzkchrx` (région EU). Son historique des migrat
 Appliquer une nouvelle migration sur le projet en ligne (après `npx supabase login`) :
 
 ```bash
-npx supabase db query --remote=<project-ref> -f supabase/migrations/<fichier>.sql
+npx supabase link --project-ref <project-ref>   # une seule fois
+npx supabase db query --linked -f supabase/migrations/<fichier>.sql
 ```
 
 puis l'inscrire dans l'historique :

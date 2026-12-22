@@ -1,0 +1,306 @@
+'use client';
+
+// Répertoire d'un groupe : recherche, filtres par statut, tri, pochettes,
+// résumé (durée totale, morceaux prêts → de quoi monter un set), lancement
+// du mode scène sur la liste affichée.
+
+import { useMemo, useState } from 'react';
+import {
+    Guitar, Plus, Search, Play, Maximize2, Trash2, FileText, Music, X, ArrowDownAZ, ListMusic,
+} from 'lucide-react';
+import { Button } from '@/app/components/ui/button';
+import StatusPill from '@/app/components/StatusPill';
+import { useCover, STATUSES } from '@/lib/repertoire';
+import { formatDuration } from '@/lib/music';
+import { youtubeId } from '@/lib/youtube';
+import { looksLikeChordsOverLyrics } from '@/lib/chords';
+import { cn } from '@/lib/utils';
+
+const SORTS = [
+    { id: 'title', label: 'Titre A→Z' },
+    { id: 'artist', label: 'Artiste' },
+    { id: 'recent', label: 'Derniers ajoutés' },
+    { id: 'status', label: 'Statut' },
+];
+const STATUS_ORDER = { ready: 0, learning: 1, to_learn: 2 };
+
+const norm = (s) => (s || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+const hasChordsIn = (lyrics) => Boolean(lyrics) && (/\[[A-G][#b]?[^\]\s]{0,8}\]/.test(lyrics) || looksLikeChordsOverLyrics(lyrics));
+
+function totalLabel(seconds) {
+    const m = Math.round(seconds / 60);
+    if (m < 60) return `${m} min`;
+    return `${Math.floor(m / 60)} h ${String(m % 60).padStart(2, '0')}`;
+}
+
+function SongRow({ song, index, accent, v2, canModify, canDelete, highlight, onOpen, onStage, onPlay, onStatusChange, onDelete }) {
+    const cover = useCover(song, { persist: canModify });
+    const vid = youtubeId(song.youtube_url);
+    const lyrics = Boolean(song.lyrics?.trim());
+    const chords = hasChordsIn(song.lyrics);
+    const iconBtn = 'flex h-8 w-8 items-center justify-center rounded-lg text-muted-foreground transition-colors hover:bg-white/[0.07] hover:text-cream focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/60';
+
+    return (
+        <li
+            className={cn(
+                'group/row relative flex items-center gap-3 rounded-xl border border-transparent px-2 py-2 transition-[background-color,border-color,transform] duration-200 hover:border-white/10 hover:bg-white/[0.045] animate-in fade-in slide-in-from-bottom-1',
+                highlight && 'border-signal/40 bg-signal/[0.07]'
+            )}
+            style={{ animationDelay: `${Math.min(index, 12) * 28}ms`, animationFillMode: 'backwards', animationDuration: '320ms' }}
+        >
+            {/* zone cliquable principale */}
+            <button
+                type="button"
+                onClick={() => onOpen(song)}
+                className="flex min-w-0 flex-1 items-center gap-3 rounded-lg text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/60"
+                aria-label={`Ouvrir la fiche de ${song.title}`}
+            >
+                <span
+                    className="relative flex h-11 w-11 shrink-0 items-center justify-center overflow-hidden rounded-lg border border-white/10 shadow-md transition-transform duration-300 group-hover/row:scale-[1.04]"
+                    style={{ backgroundColor: `${accent}1f`, color: accent }}
+                >
+                    {cover ? <img src={cover} alt="" className="h-full w-full object-cover animate-in fade-in duration-500" loading="lazy" /> : <Music className="h-5 w-5" />}
+                </span>
+                <span className="flex min-w-0 flex-1 flex-col">
+                    <span className="truncate text-sm font-semibold text-cream">{song.title}</span>
+                    <span className="flex min-w-0 items-center gap-1.5 text-xs text-muted-foreground">
+                        <span className="truncate">{song.artist || 'Compo du groupe'}</span>
+                        {(song.song_key || song.bpm) && (
+                            <span className="hidden shrink-0 font-mono text-[11px] text-muted-foreground/80 md:inline">
+                                {song.song_key ? `· ${song.song_key}` : ''}{song.bpm ? ` · ${song.bpm} bpm` : ''}
+                            </span>
+                        )}
+                    </span>
+                </span>
+                <span className="hidden shrink-0 items-center gap-1.5 sm:flex" aria-hidden="true">
+                    <Guitar className={cn('h-3.5 w-3.5', chords ? 'text-signal' : 'text-muted-foreground/25')} />
+                    <FileText className={cn('h-3.5 w-3.5', lyrics ? 'text-cream/70' : 'text-muted-foreground/25')} />
+                </span>
+                <span className="w-11 shrink-0 text-right font-mono text-xs text-muted-foreground">{formatDuration(song.duration_seconds)}</span>
+            </button>
+            <span className="sr-only">{chords ? 'Accords disponibles. ' : ''}{lyrics ? 'Paroles disponibles.' : 'Pas de paroles.'}</span>
+
+            {v2 && (
+                <span className="hidden w-[118px] shrink-0 sm:block">
+                    <StatusPill value={song.status} onChange={canModify ? (s) => onStatusChange(song, s) : undefined} />
+                </span>
+            )}
+
+            <span className="flex shrink-0 items-center gap-0.5">
+                {vid ? (
+                    <button type="button" className={cn(iconBtn, 'hover:text-signal')} onClick={() => onPlay(song, vid)} aria-label={`Écouter ${song.title}`} title="Écouter (mini-lecteur)">
+                        <Play className="h-4 w-4" />
+                    </button>
+                ) : (
+                    <span className="h-8 w-8" aria-hidden="true" />
+                )}
+                <button
+                    type="button"
+                    className={cn(iconBtn, !lyrics && 'opacity-40')}
+                    onClick={() => onStage(song)}
+                    aria-label={`Mode scène : ${song.title}`}
+                    title="Mode scène"
+                >
+                    <Maximize2 className="h-4 w-4" />
+                </button>
+                {canDelete && (
+                    <button
+                        type="button"
+                        className={cn(iconBtn, 'hover:text-vu [@media(hover:hover)]:opacity-0 group-hover/row:opacity-100 focus-visible:opacity-100')}
+                        onClick={() => onDelete(song)}
+                        aria-label={`Supprimer ${song.title} du répertoire`}
+                        title="Supprimer"
+                    >
+                        <Trash2 className="h-4 w-4" />
+                    </button>
+                )}
+            </span>
+        </li>
+    );
+}
+
+export default function RepertoirePanel({
+    songs,
+    accent = '#FFAA2B',
+    v2,
+    canAdd,
+    canModify,
+    canDelete,
+    highlightId,
+    onAdd,
+    onOpen,
+    onStage,
+    onPlay,
+    onStatusChange,
+    onDelete,
+}) {
+    const [query, setQuery] = useState('');
+    const [filter, setFilter] = useState('all');
+    const [sort, setSort] = useState('title');
+
+    const counts = useMemo(() => {
+        const c = { all: songs.length };
+        for (const s of STATUSES) c[s.value] = songs.filter((x) => (x.status || 'to_learn') === s.value).length;
+        return c;
+    }, [songs]);
+
+    const list = useMemo(() => {
+        const q = norm(query.trim());
+        let out = songs.filter((s) => (!q || norm(`${s.title} ${s.artist}`).includes(q)));
+        if (v2 && filter !== 'all') out = out.filter((s) => (s.status || 'to_learn') === filter);
+        const byTitle = (a, b) => (a.title || '').localeCompare(b.title || '', 'fr', { sensitivity: 'base' });
+        out = [...out].sort((a, b) => {
+            if (sort === 'artist') return (a.artist || '').localeCompare(b.artist || '', 'fr', { sensitivity: 'base' }) || byTitle(a, b);
+            if (sort === 'recent') return new Date(b.created_at || 0) - new Date(a.created_at || 0);
+            if (sort === 'status') return (STATUS_ORDER[a.status] ?? 3) - (STATUS_ORDER[b.status] ?? 3) || byTitle(a, b);
+            return byTitle(a, b);
+        });
+        return out;
+    }, [songs, query, filter, sort, v2]);
+
+    const total = songs.reduce((t, s) => t + (s.duration_seconds || 0), 0);
+    const readySongs = songs.filter((s) => s.status === 'ready');
+    const readyTotal = readySongs.reduce((t, s) => t + (s.duration_seconds || 0), 0);
+    const filtered = query.trim() || (v2 && filter !== 'all');
+
+    return (
+        <div className="glass rounded-xl p-5">
+            {/* En-tête */}
+            <div className="mb-4 flex flex-wrap items-center gap-3">
+                <h2 className="flex items-center gap-2 font-display text-base font-bold tracking-normal text-cream">
+                    <Guitar className="h-4 w-4 text-signal" />
+                    Répertoire
+                    <span className="rounded-full border border-border bg-panel px-2 py-0.5 text-[11px] font-bold text-muted-foreground">{songs.length}</span>
+                </h2>
+                {songs.length > 0 && (
+                    <span className="font-mono text-[11px] text-muted-foreground">
+                        {totalLabel(total)}
+                        {v2 && readySongs.length > 0 && (
+                            <span className="text-chart-3"> · {readySongs.length} prêt{readySongs.length > 1 ? 's' : ''} ({totalLabel(readyTotal)})</span>
+                        )}
+                    </span>
+                )}
+                <div className="ml-auto flex items-center gap-2">
+                    {list.length > 0 && (
+                        <Button size="sm" variant="outline" onClick={() => onStage(list, 0)} title="Enchaîner les morceaux affichés en plein écran">
+                            <ListMusic className="h-3.5 w-3.5" />
+                            <span className="hidden sm:inline">Répéter la liste</span>
+                        </Button>
+                    )}
+                    {canAdd && (
+                        <Button size="sm" onClick={onAdd}>
+                            <Plus className="h-3.5 w-3.5" />
+                            Ajouter
+                        </Button>
+                    )}
+                </div>
+            </div>
+
+            {/* Outils */}
+            {songs.length > 2 && (
+                <div className="mb-3 flex flex-wrap items-center gap-2">
+                    <div className="relative min-w-[180px] flex-1">
+                        <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground" />
+                        <input
+                            value={query}
+                            onChange={(e) => setQuery(e.target.value)}
+                            placeholder="Filtrer le répertoire…"
+                            aria-label="Filtrer le répertoire"
+                            className="h-8 w-full rounded-lg border border-white/10 bg-white/[0.04] pl-8 pr-7 text-sm text-cream outline-none transition-[border-color,box-shadow] placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/40"
+                        />
+                        {query && (
+                            <button type="button" onClick={() => setQuery('')} className="absolute right-1.5 top-1/2 flex h-5 w-5 -translate-y-1/2 items-center justify-center rounded text-muted-foreground hover:text-cream" aria-label="Effacer le filtre">
+                                <X className="h-3 w-3" />
+                            </button>
+                        )}
+                    </div>
+
+                    {v2 && (
+                        <div className="flex h-8 items-center gap-0.5 rounded-lg border border-white/10 bg-white/[0.03] p-0.5" role="group" aria-label="Filtrer par statut">
+                            {[{ value: 'all', short: 'Tous', color: null }, ...STATUSES].map((s) => (
+                                <button
+                                    key={s.value}
+                                    type="button"
+                                    onClick={() => setFilter(s.value)}
+                                    aria-pressed={filter === s.value}
+                                    className={cn(
+                                        'flex h-7 items-center gap-1.5 rounded-md px-2 text-[11px] font-semibold transition-colors',
+                                        filter === s.value ? 'bg-white/[0.1] text-cream' : 'text-muted-foreground hover:text-cream'
+                                    )}
+                                >
+                                    {s.color && <span className="h-1.5 w-1.5 rounded-full" style={{ backgroundColor: s.color }} />}
+                                    {s.short}
+                                    <span className="font-mono text-[10px] text-muted-foreground">{counts[s.value]}</span>
+                                </button>
+                            ))}
+                        </div>
+                    )}
+
+                    <label className="relative flex h-8 items-center">
+                        <ArrowDownAZ className="pointer-events-none absolute left-2 h-3.5 w-3.5 text-muted-foreground" />
+                        <select
+                            value={sort}
+                            onChange={(e) => setSort(e.target.value)}
+                            aria-label="Trier le répertoire"
+                            className="h-8 appearance-none rounded-lg border border-white/10 bg-white/[0.04] pl-7 pr-3 text-[11px] font-semibold text-cream outline-none focus-visible:border-ring"
+                        >
+                            {SORTS.filter((s) => v2 || s.id !== 'status').map((s) => <option key={s.id} value={s.id}>{s.label}</option>)}
+                        </select>
+                    </label>
+                </div>
+            )}
+
+            {/* Liste */}
+            {songs.length === 0 ? (
+                <div className="flex flex-col items-center gap-3 rounded-xl border border-dashed border-white/15 px-6 py-10 text-center">
+                    <div className="flex h-12 w-12 items-center justify-center rounded-full" style={{ backgroundColor: `${accent}1f`, color: accent }}>
+                        <Music className="h-6 w-6" />
+                    </div>
+                    <div>
+                        <div className="font-display text-base font-semibold text-cream">Le répertoire est vide</div>
+                        <p className="mt-1 max-w-sm text-sm text-muted-foreground">
+                            {canAdd
+                                ? 'Tape un titre : pochette, durée et paroles sont récupérées automatiquement.'
+                                : 'Les membres du groupe peuvent ajouter leurs morceaux ici.'}
+                        </p>
+                    </div>
+                    {canAdd && (
+                        <Button onClick={onAdd}>
+                            <Plus className="h-4 w-4" />
+                            Ajouter le premier morceau
+                        </Button>
+                    )}
+                </div>
+            ) : list.length === 0 ? (
+                <div className="flex flex-col items-center gap-2 py-8 text-center text-sm text-muted-foreground">
+                    Aucun morceau ne correspond.
+                    {filtered && (
+                        <Button size="sm" variant="ghost" onClick={() => { setQuery(''); setFilter('all'); }}>
+                            Tout afficher
+                        </Button>
+                    )}
+                </div>
+            ) : (
+                <ul className="-mx-2 flex flex-col">
+                    {list.map((song, i) => (
+                        <SongRow
+                            key={song.id}
+                            song={song}
+                            index={i}
+                            accent={accent}
+                            v2={v2}
+                            canModify={canModify}
+                            canDelete={canDelete}
+                            highlight={song.id === highlightId}
+                            onOpen={onOpen}
+                            onStage={(s) => onStage(list, list.indexOf(s))}
+                            onPlay={onPlay}
+                            onStatusChange={onStatusChange}
+                            onDelete={onDelete}
+                        />
+                    ))}
+                </ul>
+            )}
+        </div>
+    );
+}
