@@ -14,7 +14,7 @@ import { useCover, useKeyName, STATUSES, statusOf, transposeOf } from '@/lib/rep
 import PrintSongbook from '@/app/components/PrintSongbook';
 import { formatDuration, findLyrics } from '@/lib/music';
 import { youtubeId } from '@/lib/youtube';
-import { looksLikeChordsOverLyrics } from '@/lib/chords';
+import { looksLikeChordsOverLyrics, lyricLines, lyricsMatch } from '@/lib/chords';
 import { cn } from '@/lib/utils';
 
 const SORTS = [
@@ -34,7 +34,7 @@ function totalLabel(seconds) {
     return `${Math.floor(m / 60)} h ${String(m % 60).padStart(2, '0')}`;
 }
 
-function SongRow({ song, index, accent, v2, canModify, canDelete, highlight, onOpen, onStage, onPlay, onStatusChange, onDelete }) {
+function SongRow({ song, index, accent, v2, canModify, canDelete, highlight, snippet, onOpen, onStage, onPlay, onStatusChange, onDelete }) {
     const cover = useCover(song, { persist: canModify });
     const vid = youtubeId(song.youtube_url);
     const lyrics = Boolean(song.lyrics?.trim());
@@ -81,6 +81,13 @@ function SongRow({ song, index, accent, v2, canModify, canDelete, highlight, onO
                             </span>
                         )}
                     </span>
+                    {snippet && (
+                        // trouvé dans les paroles : le passage, surligné
+                        <span className="mt-0.5 truncate text-[11px] italic text-muted-foreground animate-in fade-in duration-200">
+                            <span className="not-italic text-muted-foreground/70">paroles : </span>
+                            « {snippet.before}<mark className="rounded-sm bg-signal/20 px-0.5 not-italic text-cream">{snippet.match}</mark>{snippet.after} »
+                        </span>
+                    )}
                 </span>
                 <span className="hidden shrink-0 items-center gap-1.5 sm:flex" aria-hidden="true">
                     <Guitar className={cn('h-3.5 w-3.5', chords ? 'text-signal' : 'text-muted-foreground/25')} />
@@ -205,9 +212,19 @@ export default function RepertoirePanel({
         return c;
     }, [songs]);
 
-    const list = useMemo(() => {
+    // Paroles en texte seul, par morceau : pour chercher « hello darkness »
+    const lyricIndex = useMemo(() => new Map(songs.map((s) => [s.id, s.lyrics ? lyricLines(s.lyrics) : []])), [songs]);
+
+    // Morceaux trouvés par leurs paroles seulement → passage à afficher
+    const { list, snippets } = useMemo(() => {
         const q = norm(query.trim());
-        let out = songs.filter((s) => (!q || norm(`${s.title} ${s.artist}`).includes(q)));
+        const found = new Map();
+        let out = songs.filter((s) => {
+            if (!q || norm(`${s.title} ${s.artist}`).includes(q)) return true;
+            const m = lyricsMatch(lyricIndex.get(s.id), query);
+            if (m) found.set(s.id, m);
+            return Boolean(m);
+        });
         if (v2 && filter !== 'all') out = out.filter((s) => (s.status || 'to_learn') === filter);
         const byTitle = (a, b) => (a.title || '').localeCompare(b.title || '', 'fr', { sensitivity: 'base' });
         out = [...out].sort((a, b) => {
@@ -216,8 +233,10 @@ export default function RepertoirePanel({
             if (sort === 'status') return (STATUS_ORDER[a.status] ?? 3) - (STATUS_ORDER[b.status] ?? 3) || byTitle(a, b);
             return byTitle(a, b);
         });
-        return out;
-    }, [songs, query, filter, sort, v2]);
+        // titre / artiste d'abord, puis les morceaux trouvés dans les paroles
+        if (found.size) out = [...out.filter((s) => !found.has(s.id)), ...out.filter((s) => found.has(s.id))];
+        return { list: out, snippets: found };
+    }, [songs, query, filter, sort, v2, lyricIndex]);
 
     const total = songs.reduce((t, s) => t + (s.duration_seconds || 0), 0);
     const readySongs = songs.filter((s) => s.status === 'ready');
@@ -365,8 +384,8 @@ export default function RepertoirePanel({
                         <input
                             value={query}
                             onChange={(e) => setQuery(e.target.value)}
-                            placeholder="Filtrer le répertoire…"
-                            aria-label="Filtrer le répertoire"
+                            placeholder="Titre, artiste ou paroles…"
+                            aria-label="Chercher dans le répertoire (titre, artiste ou paroles)"
                             className="h-8 w-full rounded-lg border border-white/10 bg-white/[0.04] pl-8 pr-7 text-sm text-cream outline-none transition-[border-color,box-shadow] placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/40"
                         />
                         {query && (
@@ -453,6 +472,7 @@ export default function RepertoirePanel({
                             canModify={canModify}
                             canDelete={canDelete}
                             highlight={song.id === highlightId}
+                            snippet={snippets.get(song.id)}
                             onOpen={onOpen}
                             onStage={(s) => onStage(list, list.indexOf(s))}
                             onPlay={onPlay}
