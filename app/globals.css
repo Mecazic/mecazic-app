@@ -1,11 +1,10 @@
-/* Polices en premier : un @import url() reel doit preceder toute regle CSS.
+/* Polices : chargées par <link> dans app/layout.js (un @import ici est retiré au build).
    Systeme typo Mecazic :
      - Anton (--font-caps)      : gros titres d'impact + logo, EN MAJUSCULES uniquement.
      - Bricolage (--font-display): titres secondaires / noms, en casse normale (il brille la).
      - Inter (--font-sans)      : corps + petits labels/en-tetes en majuscules (tracking).
      - IBM Plex Mono (--font-mono): valeurs chiffrees uniquement (timecodes), jamais les mots.
    Anton est condense + une seule graisse -> gros titres SEULEMENT, jamais en petit. */
-@import url('https://fonts.googleapis.com/css2?family=Anton&family=Bricolage+Grotesque:opsz,wght@12..96,400..800&family=Inter:wght@300;400;500;600;700;800&family=IBM+Plex+Mono:wght@400;500;600;700&display=swap');
 @import "tailwindcss";
 @import "tw-animate-css";
 
@@ -113,6 +112,8 @@ body {
   font-family: var(--font-sans);
   /* Pickers natifs (date/time) et selects rendus en sombre */
   color-scheme: dark;
+  /* Anton n'a qu'une graisse : pas de faux gras baveux quand un titre porte font-bold */
+  font-synthesis-weight: none;
 }
 
 ::selection {

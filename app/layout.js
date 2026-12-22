@@ -16,10 +16,16 @@ export default function RootLayout({ children }) {
       <head>
         <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
         <meta name="theme-color" content="#0E0E10" />
-        {/* Les polices sont chargées par @import CSS (contrainte CA locale) :
-            le preconnect raccourcit la chaîne DNS+TLS vers Google Fonts. */}
+        {/* Polices chargées par le navigateur via <link> : le @import de globals.css
+            était retiré à la compilation (Tailwind v4 / Lightning CSS) → tout le site
+            tombait en police système. next/font reste exclu (CA locale). */}
         <link rel="preconnect" href="https://fonts.googleapis.com" />
         <link rel="preconnect" href="https://fonts.gstatic.com" crossOrigin="anonymous" />
+        {/* eslint-disable-next-line @next/next/no-page-custom-font */}
+        <link
+          rel="stylesheet"
+          href="https://fonts.googleapis.com/css2?family=Anton&family=Bricolage+Grotesque:opsz,wght@12..96,400..800&family=Inter:wght@300;400;500;600;700;800&family=IBM+Plex+Mono:wght@400;500;600;700&display=swap"
+        />
         <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🎵</text></svg>" />
       </head>
       <body>
