@@ -1,6 +1,6 @@
 'use client';
 
-import { Fragment, useState, useEffect, useCallback } from 'react';
+import { Fragment, useState, useEffect, useCallback, useRef } from 'react';
 import { supabase } from '@/lib/supabase';
 import { useAuth } from '@/app/contexts/AuthContext';
 import { ChevronLeft, ChevronRight, Plus, Loader2 } from 'lucide-react';
@@ -8,11 +8,30 @@ import { cn } from '@/lib/utils';
 import { Button } from '@/app/components/ui/button';
 import ReservationModal from './ReservationModal';
 import ReservationDetail from './ReservationDetail';
+import { readCache, writeCache, clearCache } from '@/lib/pagecache';
+
+// Réservations d'une semaine (lundi → dimanche), pour le cache et le préchargement
+const weekKey = (monday) => `resa:${ymd(monday)}`;
+function ymd(d) {
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+}
+async function loadWeek(monday) {
+    const end = new Date(monday);
+    end.setDate(end.getDate() + 6);
+    return supabase
+        .from('reservations')
+        .select('*, groups(name, color), profiles(username)')
+        .gte('date', ymd(monday))
+        .lte('date', ymd(end))
+        .order('start_time');
+}
 
 export default function Calendar() {
     const { groups } = useAuth();
     const [currentWeekStart, setCurrentWeekStart] = useState(() => getMonday(new Date()));
-    const [reservations, setReservations] = useState([]);
+    // semaine déjà vue ou préchargée : affichée tout de suite
+    const [reservations, setReservations] = useState(() => readCache(weekKey(getMonday(new Date()))) || []);
+    const shownWeek = useRef('');
     const [showModal, setShowModal] = useState(false);
     const [showDetail, setShowDetail] = useState(null);
     const [selectedSlot, setSelectedSlot] = useState(null);
@@ -40,17 +59,14 @@ export default function Calendar() {
     }
 
     const fetchReservations = useCallback(async () => {
-        setLoading(true);
-        const weekEnd = new Date(currentWeekStart);
-        weekEnd.setDate(weekEnd.getDate() + 6);
+        const key = weekKey(currentWeekStart);
+        shownWeek.current = key;
+        if (!readCache(key)) setLoading(true);
 
         try {
-            const { data, error } = await supabase
-                .from('reservations')
-                .select('*, groups(name, color), profiles(username)')
-                .gte('date', formatDate(currentWeekStart))
-                .lte('date', formatDate(weekEnd))
-                .order('start_time');
+            const { data, error } = await loadWeek(currentWeekStart);
+            // réponse d'une semaine qu'on a déjà quittée : ignorée
+            if (shownWeek.current !== key) return;
 
             if (error) {
                 setFetchError(error.message);
@@ -58,12 +74,21 @@ export default function Calendar() {
             } else {
                 setFetchError(null);
                 setReservations(data || []);
+                writeCache(key, data || []);
+                // semaines voisines préchargées : flèches instantanées
+                for (const step of [-1, 1]) {
+                    const m = new Date(currentWeekStart);
+                    m.setDate(m.getDate() + step * 7);
+                    if (!readCache(weekKey(m))) {
+                        loadWeek(m).then((r) => { if (!r.error) writeCache(weekKey(m), r.data || []); });
+                    }
+                }
             }
         } catch (err) {
             console.error('Exception in fetchReservations:', err);
             setFetchError('Erreur de chargement');
         } finally {
-            setLoading(false);
+            if (shownWeek.current === key) setLoading(false);
         }
     }, [currentWeekStart]);
 
@@ -91,6 +116,8 @@ export default function Calendar() {
     function changeWeek(newStart) {
         setSlideDir(newStart > currentWeekStart ? 'right' : newStart < currentWeekStart ? 'left' : null);
         setCurrentWeekStart(newStart);
+        const cached = readCache(weekKey(newStart));
+        if (cached) setReservations(cached);
     }
 
     function navigateWeek(direction) {
@@ -341,6 +368,7 @@ export default function Calendar() {
                     onCreated={() => {
                         setShowModal(false);
                         setSelectedSlot(null);
+                        clearCache('resa:'); // une série touche plusieurs semaines
                         fetchReservations();
                     }}
                 />
@@ -352,6 +380,7 @@ export default function Calendar() {
                     onClose={() => setShowDetail(null)}
                     onDeleted={() => {
                         setShowDetail(null);
+                        clearCache('resa:');
                         fetchReservations();
                     }}
                 />
