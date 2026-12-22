@@ -370,3 +370,108 @@ html {
     --my: 50% !important;
   }
 }
+
+/* ------------------------------------------------------------------
+   Impression de setlist (PrintSetlist) : seul .print-root est imprimé,
+   noir sur blanc, gros caractères pour être lu au sol de la scène.
+   ------------------------------------------------------------------ */
+.print-root {
+  display: none;
+}
+@media print {
+  @page {
+    size: A4 portrait;
+    margin: 12mm;
+  }
+  html,
+  body {
+    background: #fff !important;
+  }
+  body > *:not(.print-root) {
+    display: none !important;
+  }
+  .print-root {
+    display: block !important;
+    color: #000;
+    font-family: 'Inter', system-ui, sans-serif;
+  }
+}
+/* noms de polices en clair (les variables du thème ne sont pas garanties ici) */
+.print-sheet {
+  background: #fff;
+  color: #000;
+}
+.print-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 16px;
+  border-bottom: 3px solid #000;
+  padding-bottom: 8px;
+  margin-bottom: 10px;
+}
+.print-group {
+  font-family: 'Anton', Impact, sans-serif;
+  font-size: 30pt;
+  text-transform: uppercase;
+  line-height: 1;
+}
+.print-meta {
+  font-size: 10pt;
+  text-align: right;
+}
+.print-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.print-item {
+  display: flex;
+  align-items: center;
+  gap: 0.5em;
+  padding: 0.18em 0;
+  border-bottom: 1px solid #bbb;
+  break-inside: avoid;
+}
+.print-num {
+  width: 1.3em;
+  flex-shrink: 0;
+  font-family: 'IBM Plex Mono', ui-monospace, monospace;
+  font-size: 0.6em;
+  color: #555;
+}
+.print-main {
+  display: flex;
+  flex: 1;
+  min-width: 0;
+  flex-direction: column;
+}
+.print-title {
+  font-weight: 800;
+  line-height: 1.1;
+}
+.print-sub {
+  font-size: 0.4em;
+  color: #333;
+}
+.print-side {
+  display: flex;
+  flex-shrink: 0;
+  align-items: baseline;
+  gap: 0.6em;
+  font-family: 'IBM Plex Mono', ui-monospace, monospace;
+  font-size: 0.5em;
+}
+.print-key {
+  font-weight: 700;
+  border: 1.5px solid #000;
+  border-radius: 4px;
+  padding: 0 0.3em;
+}
+.print-foot {
+  display: flex;
+  justify-content: space-between;
+  margin-top: 10px;
+  font-family: 'IBM Plex Mono', ui-monospace, monospace;
+  font-size: 10pt;
+}

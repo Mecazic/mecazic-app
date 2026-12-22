@@ -6,12 +6,18 @@ import SetModal from './SetModal';
 import SongModal from './SongModal';
 import AddFromRepertoireModal from './AddFromRepertoireModal';
 import StageMode from './StageMode';
+import PrintSetlist from './PrintSetlist';
+import {
+    DropdownMenu, DropdownMenuTrigger, DropdownMenuContent, DropdownMenuItem,
+} from '@/app/components/ui/dropdown-menu';
+import { setlistText, playedKey } from '@/lib/setlist';
 import { cn } from '@/lib/utils';
 import {
     ArrowLeft, CalendarDays, MapPin, Plus, ChevronUp, ChevronDown,
     Pencil, Trash2, Loader2, Music, MessageSquare, Mic2, ListMusic, Maximize2, PenLine,
+    MoreHorizontal, Printer, Copy, Check, AlertTriangle,
 } from 'lucide-react';
-import { useRepertoireV2, transposeOf, saveTransposeOf } from '@/lib/repertoire';
+import { useRepertoireV2, transposeOf, saveTransposeOf, statusOf } from '@/lib/repertoire';
 
 const normTitle = (s) => (s || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, ' ').trim();
 import { Button } from '@/app/components/ui/button';
@@ -30,6 +36,8 @@ export default function ConcertDetail({ concert, onBack, onRefresh, groups, user
     const [repertoires, setRepertoires] = useState({}); // group_id → morceaux du répertoire
     const [pickerSet, setPickerSet] = useState(null);
     const [stage, setStage] = useState(null); // { songs, index }
+    const [printSet, setPrintSet] = useState(null);
+    const [copiedSet, setCopiedSet] = useState(null);
     const [, setTick] = useState(0);
     const v2 = useRepertoireV2();
     const isAdmin = profile?.role === 'admin';
@@ -172,6 +180,30 @@ export default function ConcertDetail({ concert, onBack, onRefresh, groups, user
         if (r) return { ...r, notes: [extra, r.notes].filter(Boolean).join('\n') };
         return { id: `set-${ss.id}`, title: ss.title, artist: set.groups?.name || '', lyrics: '', notes: extra, duration_seconds: ss.duration_seconds };
     });
+
+    // Lignes de setlist enrichies du répertoire (tonalité jouée, BPM, capo, statut)
+    const itemsFor = (set) => (songs[set.id] || []).map((song) => {
+        const rep = matchSong(set, song);
+        return { song, rep, key: rep ? playedKey(rep, transposeOf(rep, v2)) : '' };
+    });
+
+    const copySetlist = async (set) => {
+        const text = setlistText({
+            concertName: concert.name,
+            date: formattedDate,
+            groupName: set.groups?.name || 'Groupe',
+            startTime: set.start_time,
+            durationMinutes: set.duration_minutes,
+            items: itemsFor(set),
+        });
+        try {
+            await navigator.clipboard.writeText(text);
+            setCopiedSet(set.id);
+            setTimeout(() => setCopiedSet((id) => (id === set.id ? null : id)), 2200);
+        } catch {
+            await notice({ title: 'Copie impossible', description: 'Le navigateur a refusé l\'accès au presse-papiers.' });
+        }
+    };
 
     const openStage = (set, index = 0) => {
         const list = stageSongsFor(set);
@@ -439,8 +471,11 @@ export default function ConcertDetail({ concert, onBack, onRefresh, groups, user
                                             {isExpanded && (
                                                 <div className="mt-2 overflow-hidden rounded-md border border-border bg-card animate-in fade-in slide-in-from-top-1 duration-200">
                                                     <div className="flex items-center justify-between border-b border-border px-4 py-3">
-                                                        <h4 className="font-display text-sm font-semibold tracking-normal text-cream">
+                                                        <h4 className="flex items-center gap-2 font-display text-sm font-semibold tracking-normal text-cream">
                                                             Setlist
+                                                            {copiedSet === set.id && (
+                                                                <span className="font-sans text-[11px] font-medium text-chart-3 animate-in fade-in duration-200">copiée</span>
+                                                            )}
                                                         </h4>
                                                         <div className="flex flex-wrap items-center justify-end gap-1.5">
                                                             {setSongs.length > 0 && (
@@ -462,6 +497,25 @@ export default function ConcertDetail({ concert, onBack, onRefresh, groups, user
                                                                 <PenLine className="h-3.5 w-3.5" />
                                                                 <span className="hidden sm:inline">Saisir</span>
                                                             </Button>
+                                                            {setSongs.length > 0 && (
+                                                                <DropdownMenu>
+                                                                    <DropdownMenuTrigger asChild>
+                                                                        <Button size="sm" variant="ghost" aria-label="Partager la setlist" title="Copier ou imprimer la setlist">
+                                                                            {copiedSet === set.id ? <Check className="h-3.5 w-3.5 text-chart-3" /> : <MoreHorizontal className="h-4 w-4" />}
+                                                                        </Button>
+                                                                    </DropdownMenuTrigger>
+                                                                    <DropdownMenuContent align="end" className="glass min-w-[220px] rounded-xl border-white/10 p-1">
+                                                                        <DropdownMenuItem onSelect={() => copySetlist(set)} className="gap-2 rounded-lg">
+                                                                            <Copy className="h-3.5 w-3.5" />
+                                                                            Copier en texte (WhatsApp…)
+                                                                        </DropdownMenuItem>
+                                                                        <DropdownMenuItem onSelect={() => setPrintSet(set)} className="gap-2 rounded-lg">
+                                                                            <Printer className="h-3.5 w-3.5" />
+                                                                            Imprimer pour la scène
+                                                                        </DropdownMenuItem>
+                                                                    </DropdownMenuContent>
+                                                                </DropdownMenu>
+                                                            )}
                                                             <Button size="sm" onClick={() => setPickerSet(set)}>
                                                                 <ListMusic className="h-3.5 w-3.5" />
                                                                 Depuis le répertoire
@@ -481,7 +535,30 @@ export default function ConcertDetail({ concert, onBack, onRefresh, groups, user
                                                                         {songIdx + 1}
                                                                     </div>
                                                                     <div className="min-w-0 flex-1">
-                                                                        <div className="text-sm font-semibold text-cream">{song.title}</div>
+                                                                        <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
+                                                                            <span className="text-sm font-semibold text-cream">{song.title}</span>
+                                                                            {(() => {
+                                                                                const rep = matchSong(set, song);
+                                                                                if (!rep) return null;
+                                                                                const key = playedKey(rep, transposeOf(rep, v2));
+                                                                                const st = v2 && rep.status && rep.status !== 'ready' ? statusOf(rep.status) : null;
+                                                                                return (
+                                                                                    <>
+                                                                                        {(key || rep.bpm || rep.capo) ? (
+                                                                                            <span className="font-mono text-[11px] text-muted-foreground">
+                                                                                                {[key, rep.bpm && `${rep.bpm} bpm`, rep.capo && `capo ${rep.capo}`].filter(Boolean).join(' · ')}
+                                                                                            </span>
+                                                                                        ) : null}
+                                                                                        {st && (
+                                                                                            <span className="flex items-center gap-1 text-[11px] font-medium" style={{ color: st.color }} title="Statut dans le répertoire du groupe">
+                                                                                                <AlertTriangle className="h-3 w-3" />
+                                                                                                {st.short.toLowerCase()}
+                                                                                            </span>
+                                                                                        )}
+                                                                                    </>
+                                                                                );
+                                                                            })()}
+                                                                        </div>
                                                                         {song.assignments && (
                                                                             <div className="mt-0.5 flex items-center gap-1 text-xs text-signal">
                                                                                 <Music className="h-3 w-3 shrink-0" />{song.assignments}
@@ -567,6 +644,17 @@ export default function ConcertDetail({ concert, onBack, onRefresh, groups, user
             )}
 
             {confirmUi}
+            {printSet && (
+                <PrintSetlist
+                    concertName={concert.name}
+                    date={formattedDate}
+                    groupName={printSet.groups?.name || 'Groupe'}
+                    startTime={printSet.start_time}
+                    durationMinutes={printSet.duration_minutes}
+                    items={itemsFor(printSet)}
+                    onDone={() => setPrintSet(null)}
+                />
+            )}
             {pickerSet && (
                 <AddFromRepertoireModal
                     setId={pickerSet.id}
