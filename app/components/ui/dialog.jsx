@@ -61,7 +61,7 @@ function DialogContent({
         // DialogDescription — sans ceci Radix log un warning à chaque ouverture.
         aria-describedby={undefined}
         className={cn(
-          "glass fixed top-[50%] left-[50%] z-50 grid w-full max-w-[calc(100%-2rem)] *:min-w-0 translate-x-[-50%] translate-y-[-50%] gap-4 rounded-2xl p-6 duration-200 outline-none data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=closed]:zoom-out-95 data-[state=open]:animate-in data-[state=open]:fade-in-0 data-[state=open]:zoom-in-95 sm:max-w-lg",
+          "glass fixed top-[50%] left-[50%] z-50 grid max-h-[calc(100dvh-2rem)] w-full max-w-[calc(100%-2rem)] overflow-y-auto overscroll-contain *:min-w-0 translate-x-[-50%] translate-y-[-50%] gap-4 rounded-2xl p-6 duration-200 outline-none data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=closed]:zoom-out-95 data-[state=open]:animate-in data-[state=open]:fade-in-0 data-[state=open]:zoom-in-95 sm:max-w-lg",
           className
         )}
         {...props}>

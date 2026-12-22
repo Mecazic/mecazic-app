@@ -1,14 +1,16 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { supabase } from '@/lib/supabase';
 import { useAuth } from '@/app/contexts/AuthContext';
-import { CalendarDays, AlertCircle, Loader2 } from 'lucide-react';
+import { CalendarDays, AlertCircle, Loader2, Repeat, Check, X, Minus, Plus } from 'lucide-react';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/app/components/ui/dialog';
 import { Input } from '@/app/components/ui/input';
 import { DateField, TimeField } from '@/app/components/ui/date-time-field';
 import { Button } from '@/app/components/ui/button';
 import { cn } from '@/lib/utils';
+import { weeklyDates, conflictFor } from '@/lib/booking';
+import { dayLabel } from '@/lib/when';
 
 export default function ReservationModal({ slot, onClose, onCreated }) {
     const { user, profile } = useAuth();
@@ -16,9 +18,16 @@ export default function ReservationModal({ slot, onClose, onCreated }) {
     const [duration, setDuration] = useState(60);
     const [loading, setLoading] = useState(false);
     const [error, setError] = useState('');
+    // Série : la même répét' chaque semaine (créneaux déjà pris sautés)
+    const [repeat, setRepeat] = useState('once'); // once | weekly
+    const [weeks, setWeeks] = useState(4);
+    const [plan, setPlan] = useState(null); // { key, items: [{ date, conflict }] }
     const [selectedGroupId, setSelectedGroupId] = useState(() =>
         profile?.groups?.length > 0 ? profile.groups[0].id : ''
     );
+    // Groupes du profil parfois chargés après l'ouverture : sans choix explicite,
+    // on prend le premier (la liste l'affiche déjà comme choisi)
+    const groupId = selectedGroupId || profile?.groups?.[0]?.id || '';
 
     // Prochain créneau plein : la date ET l'heure viennent du même objet,
     // sinon à 23h le défaut devient 00:00 du même jour (dans le passé)
@@ -49,6 +58,25 @@ export default function ReservationModal({ slot, onClose, onCreated }) {
         { value: 240, label: '4h' },
     ];
 
+    // Disponibilité de chaque semaine de la série, vérifiée pendant qu'on règle
+    const planKey = repeat === 'weekly' && activeDate && activeTime ? `${activeDate}|${activeTime}|${duration}|${weeks}` : '';
+    useEffect(() => {
+        if (!planKey) return undefined;
+        let cancelled = false;
+        const dates = weeklyDates(activeDate, weeks);
+        const t = setTimeout(async () => {
+            const { data } = await supabase
+                .from('reservations')
+                .select('date, start_time, duration, groups(name)')
+                .in('date', dates);
+            if (cancelled) return;
+            setPlan({ key: planKey, items: dates.map((d) => ({ date: d, conflict: conflictFor(data || [], d, activeTime, duration) })) });
+        }, 250);
+        return () => { cancelled = true; clearTimeout(t); };
+    }, [planKey, activeDate, activeTime, duration, weeks]);
+    const planReady = plan && plan.key === planKey;
+    const freeCount = planReady ? plan.items.filter((i) => !i.conflict).length : 0;
+
     const getEndTime = () => {
         const [h, m] = activeTime.split(':').map(Number);
         const totalMinutes = h * 60 + m + duration;
@@ -63,7 +91,7 @@ export default function ReservationModal({ slot, onClose, onCreated }) {
             setError('Tu dois rejoindre un groupe avant de réserver.');
             return;
         }
-        if (!selectedGroupId) {
+        if (!groupId) {
             setError('Sélectionnez un groupe pour la réservation.');
             return;
         }
@@ -86,25 +114,27 @@ export default function ReservationModal({ slot, onClose, onCreated }) {
                 return;
             }
 
-            // Check for conflicts
-            const { data: conflicts } = await supabase
+            // Conflits (revérifiés au moment de réserver)
+            const dates = repeat === 'weekly' ? weeklyDates(activeDate, weeks) : [activeDate];
+            const { data: existing } = await supabase
                 .from('reservations')
-                .select('id, start_time, duration, groups(name)')
-                .eq('date', activeDate);
+                .select('date, start_time, duration, groups(name)')
+                .in('date', dates);
 
             const [startH, startM] = activeTime.split(':').map(Number);
             const newStart = startH * 60 + startM;
             const newEnd = newStart + duration;
 
-            const conflict = (conflicts || []).find(r => {
-                const [rH, rM] = r.start_time.split(':').map(Number);
-                const rStart = rH * 60 + rM;
-                const rEnd = rStart + r.duration;
-                return newStart < rEnd && newEnd > rStart;
-            });
-
-            if (conflict) {
-                setError(`Conflit avec une réservation de ${conflict.groups?.name || 'un groupe'}.`);
+            const freeDates = dates.filter((d) => !conflictFor(existing || [], d, activeTime, duration));
+            if (repeat !== 'weekly') {
+                const conflict = conflictFor(existing || [], activeDate, activeTime, duration);
+                if (conflict) {
+                    setError(`Conflit avec une réservation de ${conflict.groups?.name || 'un groupe'}.`);
+                    setLoading(false);
+                    return;
+                }
+            } else if (!freeDates.length) {
+                setError('Le créneau est déjà pris toutes ces semaines-là.');
                 setLoading(false);
                 return;
             }
@@ -123,19 +153,25 @@ export default function ReservationModal({ slot, onClose, onCreated }) {
                 return;
             }
 
-            // Create reservation
-            const { error: insertError } = await supabase
-                .from('reservations')
-                .insert({
-                    group_id: selectedGroupId,
-                    user_id: user.id,
-                    title,
-                    date: activeDate,
-                    start_time: activeTime,
-                    duration,
-                });
-
-            if (insertError) throw insertError;
+            // Création : une par date, pour qu'un créneau pris entre-temps
+            // n'empêche pas les autres semaines d'être réservées
+            let created = 0;
+            let lastError = null;
+            for (const date of freeDates) {
+                const { error: insertError } = await supabase
+                    .from('reservations')
+                    .insert({
+                        group_id: groupId,
+                        user_id: user.id,
+                        title,
+                        date,
+                        start_time: activeTime,
+                        duration,
+                    });
+                if (insertError) lastError = insertError;
+                else created++;
+            }
+            if (!created && lastError) throw lastError;
 
             onCreated();
         } catch (err) {
@@ -217,7 +253,7 @@ export default function ReservationModal({ slot, onClose, onCreated }) {
                                 <select
                                     id="resa-group"
                                     className="h-9 w-full rounded-md border border-input bg-transparent px-3 text-sm text-cream outline-none transition-[color,box-shadow] focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50"
-                                    value={selectedGroupId}
+                                    value={groupId}
                                     onChange={(e) => setSelectedGroupId(e.target.value)}
                                     required
                                 >
@@ -268,6 +304,68 @@ export default function ReservationModal({ slot, onClose, onCreated }) {
                         </div>
                     </div>
 
+                    {/* Répétition chaque semaine */}
+                    <div className="flex flex-col gap-1.5">
+                        <span className={labelClass}>Répéter</span>
+                        <div className="flex flex-wrap items-center gap-2">
+                            <div className="grid grid-cols-2 gap-2" role="radiogroup" aria-label="Fréquence">
+                                {[['once', 'Une fois'], ['weekly', 'Chaque semaine']].map(([v, label]) => (
+                                    <button
+                                        key={v}
+                                        type="button"
+                                        role="radio"
+                                        aria-checked={repeat === v}
+                                        onClick={() => setRepeat(v)}
+                                        className={cn(
+                                            'flex items-center justify-center gap-1.5 rounded-md border px-3 py-2 text-sm font-semibold transition-colors',
+                                            repeat === v
+                                                ? 'border-signal bg-signal/15 text-signal'
+                                                : 'border-border bg-panel text-muted-foreground hover:border-signal/50 hover:text-cream'
+                                        )}
+                                    >
+                                        {v === 'weekly' && <Repeat className="h-3.5 w-3.5" />}
+                                        {label}
+                                    </button>
+                                ))}
+                            </div>
+                            {repeat === 'weekly' && (
+                                <div className="flex items-center gap-1 animate-in fade-in duration-200">
+                                    <Button type="button" variant="ghost" size="icon-sm" onClick={() => setWeeks((w) => Math.max(2, w - 1))} disabled={weeks <= 2} aria-label="Une semaine de moins">
+                                        <Minus className="h-3.5 w-3.5" />
+                                    </Button>
+                                    <span className="min-w-[88px] text-center text-sm text-cream" aria-live="polite">{weeks} semaines</span>
+                                    <Button type="button" variant="ghost" size="icon-sm" onClick={() => setWeeks((w) => Math.min(12, w + 1))} disabled={weeks >= 12} aria-label="Une semaine de plus">
+                                        <Plus className="h-3.5 w-3.5" />
+                                    </Button>
+                                </div>
+                            )}
+                        </div>
+                        {repeat === 'weekly' && (
+                            <ul className="mt-1 flex flex-wrap gap-1.5 animate-in fade-in slide-in-from-top-1 duration-200" aria-label="Semaines de la série">
+                                {(planReady ? plan.items : weeklyDates(activeDate, weeks).map((date) => ({ date, pending: true }))).map((it) => (
+                                    <li
+                                        key={it.date}
+                                        title={it.conflict ? `Déjà pris par ${it.conflict.groups?.name || 'un groupe'} : semaine sautée` : undefined}
+                                        className={cn(
+                                            'flex items-center gap-1 rounded-full border px-2 py-0.5 text-xs transition-colors',
+                                            it.pending ? 'border-white/10 text-muted-foreground'
+                                                : it.conflict ? 'border-vu/30 bg-vu/10 text-vu line-through decoration-vu/60'
+                                                    : 'border-chart-3/30 bg-chart-3/10 text-chart-3'
+                                        )}
+                                    >
+                                        {it.pending ? <Loader2 className="h-3 w-3 animate-spin" /> : it.conflict ? <X className="h-3 w-3" /> : <Check className="h-3 w-3" />}
+                                        {dayLabel(it.date)}
+                                    </li>
+                                ))}
+                            </ul>
+                        )}
+                        {repeat === 'weekly' && planReady && freeCount < plan.items.length && (
+                            <p className="text-xs text-muted-foreground">
+                                {plan.items.length - freeCount} semaine{plan.items.length - freeCount > 1 ? 's' : ''} déjà prise{plan.items.length - freeCount > 1 ? 's' : ''} : sautée{plan.items.length - freeCount > 1 ? 's' : ''}.
+                            </p>
+                        )}
+                    </div>
+
                     {error && (
                         <div role="alert" className="flex items-center gap-2 rounded-md border border-vu/30 bg-vu/10 px-3 py-2 text-sm text-vu">
                             <AlertCircle className="h-4 w-4 shrink-0" />
@@ -279,12 +377,14 @@ export default function ReservationModal({ slot, onClose, onCreated }) {
                         <Button type="button" variant="outline" onClick={onClose}>
                             Annuler
                         </Button>
-                        <Button type="submit" disabled={loading || !title.trim()}>
+                        <Button type="submit" disabled={loading || !title.trim() || (repeat === 'weekly' && (!planReady || !freeCount))}>
                             {loading ? (
                                 <>
                                     <Loader2 className="h-4 w-4 animate-spin" />
                                     Réservation…
                                 </>
+                            ) : repeat === 'weekly' ? (
+                                planReady ? `Réserver ${freeCount} créneau${freeCount > 1 ? 'x' : ''}` : 'Réserver'
                             ) : (
                                 'Réserver'
                             )}
