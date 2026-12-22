@@ -3,7 +3,9 @@
 import { useState } from 'react';
 import { supabase } from '@/lib/supabase';
 import { useAuth } from '@/app/contexts/AuthContext';
-import { Tag, Users, CalendarDays, Clock, User, Trash2 } from 'lucide-react';
+import { Tag, Users, CalendarDays, Clock, User, Trash2, CalendarPlus } from 'lucide-react';
+import { reservationIcs, downloadIcs } from '@/lib/ics';
+import { localDay } from '@/lib/when';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/app/components/ui/dialog';
 import { Button } from '@/app/components/ui/button';
 import { useConfirm } from '@/app/components/ui/confirm-dialog';
@@ -108,7 +110,18 @@ export default function ReservationDetail({ reservation, onClose, onDeleted }) {
                     </div>
                 )}
 
-                <div className="mt-2 flex justify-end gap-2">
+                <div className="mt-2 flex flex-wrap justify-end gap-2">
+                    {reservation.date >= localDay() && (
+                        <Button
+                            variant="outline"
+                            className="mr-auto"
+                            onClick={() => downloadIcs(`repet-${reservation.date}.ics`, reservationIcs(reservation, { url: window.location.origin }))}
+                            title="Télécharge un fichier .ics (Google Agenda, Apple Calendrier, Outlook)"
+                        >
+                            <CalendarPlus className="h-4 w-4" />
+                            Agenda
+                        </Button>
+                    )}
                     <Button variant="outline" onClick={onClose}>Fermer</Button>
                     {canDelete && (
                         <Button variant="destructive" onClick={handleDelete} disabled={loading}>
