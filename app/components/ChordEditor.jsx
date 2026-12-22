@@ -8,7 +8,7 @@
 // - palette d'accords : on clique dans les paroles, puis sur « Am » → [Am]
 //   inséré au curseur (accords déjà utilisés + accords de la tonalité)
 
-import { useMemo, useRef, useState } from 'react';
+import { memo, useDeferredValue, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { Wand2, Download, Loader2, HelpCircle, Check, ListTree, Undo2 } from 'lucide-react';
 import ChordSheet from '@/app/components/ChordSheet';
 import { looksLikeChordsOverLyrics, chordsOverLyricsToChordPro, parseSheet, keyChords, sectionLabel, chordName, latinChord, soundingKey, structureLyrics } from '@/lib/chords';
@@ -16,6 +16,22 @@ import { readLocal } from '@/lib/repertoire';
 import { cn } from '@/lib/utils';
 
 const SECTIONS = ['Intro', 'Couplet', 'Pré-refrain', 'Refrain', 'Pont', 'Solo', 'Outro'];
+
+// Aperçu à côté du texte : seulement sur grand écran (lg), inutile de le
+// calculer ailleurs
+const WIDE = '(min-width: 1024px)';
+const subscribeWide = (cb) => {
+    const mq = window.matchMedia(WIDE);
+    mq.addEventListener('change', cb);
+    return () => mq.removeEventListener('change', cb);
+};
+const useWide = () => useSyncExternalStore(subscribeWide, () => window.matchMedia(WIDE).matches, () => false);
+
+// mémorisé + alimenté par une valeur différée : la frappe passe d'abord, l'aperçu
+// (des milliers d'éléments sur une longue grille) suit juste après
+const Preview = memo(function Preview({ source, songKey, capo }) {
+    return <ChordSheet source={source} songKey={songKey} capo={capo} compact />;
+});
 
 export default function ChordEditor({ value, onChange, onFetchLyrics, songKey, capo }) {
     const ref = useRef(null);
@@ -28,6 +44,8 @@ export default function ChordEditor({ value, onChange, onFetchLyrics, songKey, c
     const structured = useMemo(() => (value && !canConvert ? structureLyrics(value) : ''), [value, canConvert]);
     const canStructure = Boolean(structured) && structured !== value.replace(/\r\n?/g, '\n').trim();
     const [undo, setUndo] = useState(null); // { before, after } : « Défaire » tant que rien n'a bougé
+    const wide = useWide();
+    const previewSource = useDeferredValue(value);
 
     // ---- palette : accords de la grille (dans l'ordre), puis ceux de la tonalité
     const caret = useRef(null); // dernière position du curseur dans le texte
@@ -261,16 +279,16 @@ export default function ChordEditor({ value, onChange, onFetchLyrics, songKey, c
                     className="min-h-[320px] w-full resize-y rounded-xl border border-white/10 bg-black/30 p-4 font-mono text-[13px] leading-relaxed text-cream outline-none transition-[border-color,box-shadow] placeholder:text-muted-foreground/60 focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/40"
                     aria-label="Paroles et accords"
                 />
-                <div className="hidden min-h-0 flex-col gap-1.5 lg:flex">
+                {wide && <div className="flex min-h-0 flex-col gap-1.5">
                     <span className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">Aperçu</span>
-                    <div className="max-h-[440px] min-h-[300px] overflow-y-auto rounded-xl border border-white/10 bg-black/20 p-4">
-                        {value.trim() ? (
-                            <ChordSheet source={value} songKey={songKey} capo={capo} compact />
+                    <div className={cn('max-h-[440px] min-h-[300px] overflow-y-auto rounded-xl border border-white/10 bg-black/20 p-4 transition-opacity duration-150', previewSource !== value && 'opacity-80')}>
+                        {previewSource.trim() ? (
+                            <Preview source={previewSource} songKey={songKey} capo={capo} />
                         ) : (
                             <p className="text-sm italic text-muted-foreground">L&apos;aperçu s&apos;affiche ici pendant que tu écris.</p>
                         )}
                     </div>
-                </div>
+                </div>}
             </div>
 
             <div aria-live="polite" className="min-h-[1.25rem]">
