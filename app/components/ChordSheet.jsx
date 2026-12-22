@@ -67,6 +67,7 @@ export default function ChordSheet({
     onSaveTranspose,
     saveLabel = 'Pour le groupe',
     stage = false,
+    onPageEnd = null, // mode scène : « page suivante » en bas de la grille → morceau suivant (d = 1 / -1)
     videoId = '', // vidéo YouTube du morceau : si c'est elle qui joue, le défilement peut la suivre
     compact = false,
     fill = false,
@@ -362,6 +363,20 @@ export default function ChordSheet({
             else if (e.key.toLowerCase() === 't') setSteps((s) => (s >= 11 ? 0 : s + 1));
             else if (e.key.toLowerCase() === 'm') metro.toggle();
             else if (e.key.toLowerCase() === 'r') nextChorus();
+            else if (e.key === 'PageDown' || e.key === 'PageUp') {
+                // pédale tourne-page : un écran plus loin ; au bout de la grille, le morceau d'à côté
+                const el = scrollRef.current;
+                if (!el) return;
+                e.preventDefault();
+                const down = e.key === 'PageDown';
+                const atEdge = down ? el.scrollTop >= el.scrollHeight - el.clientHeight - 2 : el.scrollTop <= 2;
+                if (atEdge) { onPageEnd?.(down ? 1 : -1); return; }
+                if (scrolling && followMusic) setScrolling(false); // on reprend la main sur la vidéo
+                const top = el.scrollTop + (down ? 1 : -1) * Math.round(el.clientHeight * 0.85);
+                // pendant le défilement auto, saut net (il repart de là) ; sinon, glissé
+                if (scrolling) el.scrollTop = top;
+                else el.scrollTo({ top, behavior: smoothScroll() });
+            }
         };
         window.addEventListener('keydown', onKey);
         return () => window.removeEventListener('keydown', onKey);

@@ -21,7 +21,7 @@ Plateforme web de gestion de l'association musique **Mecazic** de l'ISAE-Supmeca
 - Statut par morceau (à apprendre / en cours / prêt), tonalité, tempo (tap tempo), capo, notes du groupe ; recherche, filtres et tri du répertoire ; « Compléter les paroles » pour tous les morceaux qui n'en ont pas (arrêtable ; les introuvables restent listés, un clic ouvre leur fiche ; si le service de paroles sature, les morceaux concernés sont mis de côté avec un bouton « Réessayer » au lieu d'être annoncés introuvables)
 - Recherche de paroles tolérante : faute dans l'artiste (« Cranberies »), « ACDC » pour AC/DC, apostrophe oubliée ; jamais les paroles d'un homonyme d'un autre artiste
 - « Carnet » du répertoire : les grilles des morceaux affichés (après filtre et tri) imprimées d'un coup, une par page, dans la tonalité du groupe
-- Mode scène : plein écran pour jouer en répét, écran maintenu allumé, morceau suivant aux flèches (pédale tourne-page) ou en balayant sur téléphone, raccourcis clavier
+- Mode scène : plein écran pour jouer en répét, écran maintenu allumé, morceau suivant aux flèches ou en balayant sur téléphone, pédale tourne-page en mode flèches ou pages (Page ↓ : un écran plus loin, puis le morceau suivant au bout de la grille), raccourcis clavier
 - Import d'une liste collée (note, message, tableur, playlist YouTube : « (Official Video) », « (Clip officiel) », « [4K] », « feat. … » sont retirés avant de chercher) : chaque ligne est cherchée (pochette, album, durée), on vérifie ou change la version proposée, les doublons sont écartés, puis tout est ajouté avec les paroles
 - Liens YouTube (mini-lecteur qui continue pendant la navigation), Songsterr et Ultimate Guitar
 

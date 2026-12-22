@@ -60,10 +60,16 @@ export default function StageMode({ songs, index, onIndexChange, onClose, transp
             else if (e.key === 'ArrowLeft') { e.preventDefault(); go(-1); }
             else if (e.key === 'Escape' && !document.fullscreenElement) onClose();
             else if (e.key === '?') setShowKeys((s) => !s);
+            // pédale en mode « pages » sur un morceau sans grille : morceau d'à côté
+            // (avec une grille, c'est la grille qui tourne ses pages, puis appelle go)
+            else if ((e.key === 'PageDown' || e.key === 'PageUp') && !song?.lyrics?.trim()) {
+                e.preventDefault();
+                go(e.key === 'PageDown' ? 1 : -1);
+            }
         };
         window.addEventListener('keydown', onKey);
         return () => window.removeEventListener('keydown', onKey);
-    }, [go, onClose]);
+    }, [go, onClose, song]);
 
     // Pas de défilement de la page derrière, et pas de « retour » du navigateur
     // quand on balaie vers la droite (geste tactile / pavé tactile de Chrome)
@@ -216,6 +222,7 @@ export default function StageMode({ songs, index, onIndexChange, onClose, transp
                         ['Espace', 'Défilement auto'],
                         ['↑ / ↓', 'Vitesse du défilement'],
                         ['← / →', 'Morceau précédent / suivant'],
+                        ['Page ↑ / ↓', 'Tourner la page (au bout : morceau d\'à côté)'],
                         ['+ / −', 'Taille du texte'],
                         ['T', 'Transposer d\'un demi-ton'],
                         ['M', 'Métronome'],
@@ -227,7 +234,7 @@ export default function StageMode({ songs, index, onIndexChange, onClose, transp
                             <kbd className="rounded border border-white/15 bg-white/[0.06] px-1.5 py-0.5 font-mono text-[10px] text-cream">{k}</kbd>
                         </div>
                     ))}
-                    <p className="mt-2 text-[11px] leading-relaxed text-muted-foreground/80">Une pédale tourne-page Bluetooth (flèches) marche aussi.</p>
+                    <p className="mt-2 text-[11px] leading-relaxed text-muted-foreground/80">Une pédale tourne-page Bluetooth marche aussi, en mode flèches ou pages.</p>
                 </div>
             )}
 
@@ -266,6 +273,7 @@ export default function StageMode({ songs, index, onIndexChange, onClose, transp
                         transpose={transposeFor ? transposeFor(song) : song.transpose || 0}
                         onSaveTranspose={onSaveTranspose ? (steps) => onSaveTranspose(song, steps) : undefined}
                         saveLabel={saveLabel}
+                        onPageEnd={go}
                     />
                 ) : (
                     <div className="flex flex-1 flex-col items-center justify-center gap-2 text-center text-muted-foreground">
