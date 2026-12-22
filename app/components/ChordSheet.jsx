@@ -185,7 +185,7 @@ export default function ChordSheet({
                 stage && scrolling && 'opacity-40 hover:opacity-100 focus-within:opacity-100'
             )}
         >
-            {sheet.hasChords && (
+            {(sheet.hasChords || declaredKey) && (
                 <Pill>
                     <IconBtn label="Transposer d'un demi-ton vers le bas" onClick={() => changeSteps(-1)}>
                         <Minus className="h-3.5 w-3.5" />
@@ -299,6 +299,14 @@ export default function ChordSheet({
                 <span className="rounded-md border border-signal/30 bg-signal/10 px-2 py-1 font-mono text-[11px] font-semibold text-signal">
                     Capo {capoValue}
                 </span>
+            )}
+
+            {!stage && (
+                <Pill className="ml-auto">
+                    <IconBtn label="Imprimer la grille telle qu'affichée (tonalité, accords ou paroles seules)" onClick={() => setPrinting(true)}>
+                        <Printer className="h-3.5 w-3.5" />
+                    </IconBtn>
+                </Pill>
             )}
         </div>
     );
@@ -419,9 +427,9 @@ export default function ChordSheet({
         <div className={cn('flex flex-col gap-3', fill && 'min-h-0 flex-1', className)}>
             {toolbar}
             {printView}
+            {showChords && sheet.chords.length > 0 && (
             <div className="flex shrink-0 flex-col gap-2">
                 <div className="flex flex-wrap items-center gap-1.5">
-                    {showChords && sheet.chords.length > 0 && (
                     <>
                         <span className="mr-1 text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">Accords</span>
                         {sheet.chords.slice(0, 24).map((c) => (
@@ -443,18 +451,9 @@ export default function ChordSheet({
                             Diagrammes
                         </button>
                     </>
-                    )}
-                    <button
-                        type="button"
-                        onClick={() => setPrinting(true)}
-                        className="ml-auto flex h-6 items-center gap-1 rounded-md px-2 text-[11px] font-semibold text-muted-foreground transition-colors hover:bg-white/[0.06] hover:text-cream"
-                        title="Imprimer la grille telle qu'affichée (tonalité, accords ou paroles seules)"
-                    >
-                        <Printer className="h-3 w-3" />
-                        Imprimer
-                    </button>
                 </div>
             </div>
+            )}
             <div
                 ref={scrollRef}
                 className={cn(

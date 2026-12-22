@@ -41,6 +41,8 @@ export default function ConcertDetail({ concert, onBack, onRefresh, groups, user
     const [, setTick] = useState(0);
     const v2 = useRepertoireV2();
     const isAdmin = profile?.role === 'admin';
+    // Les membres d'un groupe gèrent eux-mêmes son passage et sa setlist (la RLS l'autorise déjà).
+    const canManage = (set) => isAdmin || (profile?.groups || []).some((g) => g.id === set?.group_id);
     const { confirm, notice, confirmUi } = useConfirm();
 
     useEffect(() => {
@@ -441,7 +443,7 @@ export default function ConcertDetail({ concert, onBack, onRefresh, groups, user
                                                             title="Modifier"
                                                             aria-label="Modifier le passage"
                                                         ><Pencil className="h-3.5 w-3.5" /></button>
-                                                        {isAdmin && (
+                                                        {canManage(set) && (
                                                             <button
                                                                 className={cn(iconBtn, 'hover:text-vu')}
                                                                 onClick={(e) => { e.stopPropagation(); handleDeleteSet(set.id); }}
@@ -619,7 +621,7 @@ export default function ConcertDetail({ concert, onBack, onRefresh, groups, user
                                                                             title="Modifier"
                                                                             aria-label={`Modifier ${song.title}`}
                                                                         ><Pencil className="h-3.5 w-3.5" /></button>
-                                                                        {isAdmin && (
+                                                                        {canManage(set) && (
                                                                             <button
                                                                                 className={cn(iconBtn, 'hover:text-vu')}
                                                                                 onClick={() => handleDeleteSong(song.id)}

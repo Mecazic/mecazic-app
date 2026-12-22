@@ -36,6 +36,13 @@ export default function AddRepertoireSongModal({ groupId, existingSongs = [], on
     const lyricsPromise = useRef(null);
     const searchRef = useRef(null);
 
+    // Entrée tapée avant l'arrivée des résultats de la requête en cours : on attend
+    // ces résultats au lieu de prendre le 1er d'une liste périmée (« zombie » →
+    // Miley Cyrus alors qu'on a tapé « zombie cranb »).
+    const resultsFor = useRef('');
+    const pendingEnter = useRef(false);
+    const navigated = useRef(false);
+
     // ---- recherche pendant la saisie (anti-rebond 280 ms, requêtes annulées)
     useEffect(() => {
         if (manual || picked) return undefined;
@@ -49,6 +56,12 @@ export default function AddRepertoireSongModal({ groupId, existingSongs = [], on
                 const res = await searchTracks(q, { signal: ctrl.signal, limit: 7 });
                 setResults(res);
                 setActive(0);
+                resultsFor.current = q;
+                navigated.current = false;
+                if (pendingEnter.current) {
+                    pendingEnter.current = false;
+                    if (res[0]) pick(res[0]);
+                }
             } catch {
                 if (!ctrl.signal.aborted) setSearchError(true);
             } finally {
@@ -95,10 +108,17 @@ export default function AddRepertoireSongModal({ groupId, existingSongs = [], on
     };
 
     const onSearchKey = (e) => {
+        if (e.key === 'Enter') {
+            e.preventDefault();
+            const stale = searching || resultsFor.current !== query.trim();
+            // choix explicite aux flèches : respecté ; sinon on attend les bons résultats
+            if (stale && !navigated.current) { pendingEnter.current = query.trim().length >= 2; return; }
+            if (results[active]) pick(results[active]);
+            return;
+        }
         if (!results.length) return;
-        if (e.key === 'ArrowDown') { e.preventDefault(); setActive((i) => (i + 1) % results.length); }
-        else if (e.key === 'ArrowUp') { e.preventDefault(); setActive((i) => (i - 1 + results.length) % results.length); }
-        else if (e.key === 'Enter') { e.preventDefault(); pick(results[active]); }
+        if (e.key === 'ArrowDown') { e.preventDefault(); navigated.current = true; setActive((i) => (i + 1) % results.length); }
+        else if (e.key === 'ArrowUp') { e.preventDefault(); navigated.current = true; setActive((i) => (i - 1 + results.length) % results.length); }
     };
 
     const duplicate = useMemo(() => {
