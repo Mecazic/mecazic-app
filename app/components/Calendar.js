@@ -32,6 +32,7 @@ export default function Calendar() {
     // semaine déjà vue ou préchargée : affichée tout de suite
     const [reservations, setReservations] = useState(() => readCache(weekKey(getMonday(new Date()))) || []);
     const shownWeek = useRef('');
+    const stripRef = useRef(null); // grille qui défile horizontalement sur téléphone
     const [showModal, setShowModal] = useState(false);
     const [showDetail, setShowDetail] = useState(null);
     const [selectedSlot, setSelectedSlot] = useState(null);
@@ -95,6 +96,24 @@ export default function Calendar() {
     useEffect(() => {
         fetchReservations();
     }, [fetchReservations]);
+
+    // Téléphone (grille plus large que l'écran) : la semaine en cours s'ouvre sur
+    // la colonne d'aujourd'hui, les autres semaines sur le lundi.
+    useEffect(() => {
+        const el = stripRef.current;
+        if (!el) return undefined;
+        const raf = requestAnimationFrame(() => {
+            if (el.scrollWidth <= el.clientWidth + 1) return;
+            const today = new Date();
+            today.setHours(0, 0, 0, 0);
+            const idx = Math.round((today - currentWeekStart) / 86400000); // arrondi : sans souci au changement d'heure
+            const ruler = 56;
+            const col = (el.scrollWidth - ruler) / 7;
+            const left = idx >= 0 && idx < 7 ? Math.max(0, idx * col - col * 0.25) : 0;
+            el.scrollTo({ left, behavior: el.scrollLeft === 0 && left === 0 ? 'auto' : 'smooth' });
+        });
+        return () => cancelAnimationFrame(raf);
+    }, [currentWeekStart]);
 
     function getMonday(d) {
         const date = new Date(d);
@@ -223,7 +242,7 @@ export default function Calendar() {
 
             {/* Arrangement multipiste — scrollable horizontalement sur mobile
                 (7 colonnes écrasées sinon), pleine largeur dès md. */}
-            <div className="glass-deep animate-in fade-in slide-in-from-bottom-1 overflow-x-auto overflow-y-hidden rounded-xl duration-500">
+            <div ref={stripRef} className="glass-deep animate-in fade-in slide-in-from-bottom-1 overflow-x-auto overflow-y-hidden overscroll-x-contain rounded-xl duration-500">
                 {/* La clé sur la semaine force le remontage → rejoue le glissement
                     directionnel à chaque changement de semaine (scrub multipiste). */}
                 <div

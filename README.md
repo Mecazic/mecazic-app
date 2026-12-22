@@ -6,6 +6,7 @@ Plateforme web de gestion de l'association musique **Mecazic** de l'ISAE-Supmeca
 
 ### Calendrier de réservation
 - Grille hebdomadaire (8h-23h) de la salle de musique
+- Sur téléphone, la semaine en cours s'ouvre directement sur la colonne d'aujourd'hui (la grille défile horizontalement)
 - Réservation d'un clic sur un créneau (30 min, 1h, 2h ou 4h), code couleur par groupe
 - Répét' chaque semaine : série de 2 à 12 semaines, disponibilité de chaque semaine affichée avant de réserver, créneaux déjà pris sautés
 - Détection des conflits de créneaux (vérification côté client **et** contrainte anti-chevauchement en base)
