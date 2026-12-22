@@ -4,7 +4,7 @@
 // résumé (durée totale, morceaux prêts → de quoi monter un set), lancement
 // du mode scène sur la liste affichée.
 
-import { useMemo, useRef, useState } from 'react';
+import { memo, useCallback, useDeferredValue, useEffect, useMemo, useRef, useState, useTransition } from 'react';
 import {
     Guitar, Plus, Search, Play, Maximize2, Trash2, FileText, Music, X, ArrowDownAZ, ListMusic, Wand2, Loader2, BookOpen, RotateCcw,
 } from 'lucide-react';
@@ -14,7 +14,7 @@ import { useCover, useKeyName, useLocalState, STATUSES, statusOf, transposeOf } 
 import PrintSongbook from '@/app/components/PrintSongbook';
 import { formatDuration, findLyrics } from '@/lib/music';
 import { youtubeId } from '@/lib/youtube';
-import { looksLikeChordsOverLyrics, lyricLines, lyricsMatch, chordName } from '@/lib/chords';
+import { looksLikeChordsOverLyrics, lyricLines, lyricsIndex, lyricsMatch, chordName } from '@/lib/chords';
 import { cn } from '@/lib/utils';
 
 const SORTS = [
@@ -26,6 +26,8 @@ const SORTS = [
 const STATUS_ORDER = { ready: 0, learning: 1, to_learn: 2 };
 
 const norm = (s) => (s || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+// un seul comparateur : localeCompare(…, options) en recrée un à chaque comparaison
+const collator = new Intl.Collator('fr', { sensitivity: 'base' });
 // [Am] comme [Lam] : un accord entre crochets, ou une grille « accords au-dessus »
 const hasChordsIn = (lyrics) => Boolean(lyrics)
     && ((lyrics.match(/\[[^\]\s]{1,12}\]/g) || []).some((t) => chordName(t.slice(1, -1))) || looksLikeChordsOverLyrics(lyrics));
@@ -36,7 +38,8 @@ function totalLabel(seconds) {
     return `${Math.floor(m / 60)} h ${String(m % 60).padStart(2, '0')}`;
 }
 
-function SongRow({ song, index, accent, v2, canModify, canDelete, highlight, snippet, onOpen, onStage, onPlay, onStatusChange, onDelete }) {
+// mémorisée : en tapant dans la recherche, seules les lignes qui changent sont redessinées
+const SongRow = memo(function SongRow({ song, index, accent, v2, canModify, canDelete, highlight, snippet, onOpen, onStage, onPlay, onStatusChange, onDelete }) {
     const cover = useCover(song, { persist: canModify });
     const vid = youtubeId(song.youtube_url);
     const lyrics = Boolean(song.lyrics?.trim());
@@ -47,7 +50,8 @@ function SongRow({ song, index, accent, v2, canModify, canDelete, highlight, sni
     return (
         <li
             className={cn(
-                'group/row relative flex items-center gap-3 rounded-xl border border-transparent px-2 py-2 transition-[background-color,border-color,transform] duration-200 hover:border-white/10 hover:bg-white/[0.045] animate-in fade-in slide-in-from-bottom-1',
+                // hors écran, la ligne n'est ni mise en page ni peinte (gros répertoire)
+                'group/row relative flex items-center gap-3 rounded-xl border border-transparent px-2 py-2 transition-[background-color,border-color,transform] duration-200 hover:border-white/10 hover:bg-white/[0.045] animate-in fade-in slide-in-from-bottom-1 [content-visibility:auto] [contain-intrinsic-size:auto_56px]',
                 highlight && 'border-signal/40 bg-signal/[0.07]'
             )}
             style={{ animationDelay: `${Math.min(index, 12) * 28}ms`, animationFillMode: 'backwards', animationDuration: '320ms' }}
@@ -136,7 +140,7 @@ function SongRow({ song, index, accent, v2, canModify, canDelete, highlight, sni
             </span>
         </li>
     );
-}
+});
 
 export default function RepertoirePanel({
     songs,
@@ -212,7 +216,8 @@ export default function RepertoirePanel({
 
     // « Sans accords » : les grilles à écrire pour les guitaristes (avec le filtre de statut)
     const [onlyNoChords, setOnlyNoChords] = useState(false);
-    const noChords = useMemo(() => songs.filter((s) => !hasChordsIn(s.lyrics)).length, [songs]);
+    const noChordsIds = useMemo(() => new Set(songs.filter((s) => !hasChordsIn(s.lyrics)).map((s) => s.id)), [songs]);
+    const noChords = noChordsIds.size;
 
     const counts = useMemo(() => {
         const c = { all: songs.length };
@@ -221,23 +226,35 @@ export default function RepertoirePanel({
     }, [songs]);
 
     // Paroles en texte seul, par morceau : pour chercher « hello darkness »
-    const lyricIndex = useMemo(() => new Map(songs.map((s) => [s.id, s.lyrics ? lyricLines(s.lyrics) : []])), [songs]);
+    // La liste suit la saisie avec un temps de retard : le champ reste vif même
+    // avec un gros répertoire (React peut interrompre le calcul de la liste).
+    const deferredQuery = useDeferredValue(query);
+    const stale = deferredQuery !== query;
+    // paroles préparées pour la recherche seulement quand on va chercher (champ
+    // ouvert ou 3 lettres tapées) : rien à payer à l'affichage de la page
+    const [wantIndex, setWantIndex] = useState(false);
+    const needIndex = wantIndex || deferredQuery.trim().length >= 3;
+    const lyricIndex = useMemo(
+        () => (needIndex ? new Map(songs.map((s) => [s.id, s.lyrics ? lyricsIndex(lyricLines(s.lyrics)) : null])) : null),
+        [songs, needIndex]
+    );
+    const searchKeys = useMemo(() => new Map(songs.map((s) => [s.id, norm(`${s.title} ${s.artist}`)])), [songs]);
 
     // Morceaux trouvés par leurs paroles seulement → passage à afficher
     const { list, snippets } = useMemo(() => {
-        const q = norm(query.trim());
+        const q = norm(deferredQuery.trim());
         const found = new Map();
         let out = songs.filter((s) => {
-            if (!q || norm(`${s.title} ${s.artist}`).includes(q)) return true;
-            const m = lyricsMatch(lyricIndex.get(s.id), query);
+            if (!q || searchKeys.get(s.id).includes(q)) return true;
+            const m = lyricsMatch(lyricIndex?.get(s.id), deferredQuery);
             if (m) found.set(s.id, m);
             return Boolean(m);
         });
         if (v2 && filter !== 'all') out = out.filter((s) => (s.status || 'to_learn') === filter);
-        if (onlyNoChords) out = out.filter((s) => !hasChordsIn(s.lyrics));
-        const byTitle = (a, b) => (a.title || '').localeCompare(b.title || '', 'fr', { sensitivity: 'base' });
+        if (onlyNoChords) out = out.filter((s) => noChordsIds.has(s.id));
+        const byTitle = (a, b) => collator.compare(a.title || '', b.title || '');
         out = [...out].sort((a, b) => {
-            if (sort === 'artist') return (a.artist || '').localeCompare(b.artist || '', 'fr', { sensitivity: 'base' }) || byTitle(a, b);
+            if (sort === 'artist') return collator.compare(a.artist || '', b.artist || '') || byTitle(a, b);
             if (sort === 'recent') return new Date(b.created_at || 0) - new Date(a.created_at || 0);
             if (sort === 'status') return (STATUS_ORDER[a.status] ?? 3) - (STATUS_ORDER[b.status] ?? 3) || byTitle(a, b);
             return byTitle(a, b);
@@ -245,7 +262,22 @@ export default function RepertoirePanel({
         // titre / artiste d'abord, puis les morceaux trouvés dans les paroles
         if (found.size) out = [...out.filter((s) => !found.has(s.id)), ...out.filter((s) => found.has(s.id))];
         return { list: out, snippets: found };
-    }, [songs, query, filter, sort, v2, lyricIndex, onlyNoChords]);
+    }, [songs, deferredQuery, filter, sort, v2, lyricIndex, searchKeys, onlyNoChords, noChordsIds]);
+    // « enchaîner à partir d'ici » : même fonction d'un rendu à l'autre (lignes mémorisées)
+    const listRef = useRef(list);
+    useEffect(() => { listRef.current = list; }, [list]);
+    // gros répertoire : les 40 premières lignes tout de suite, le reste juste après
+    // (rendu interruptible : la page répond pendant ce temps)
+    const FIRST = 40;
+    const [full, setFull] = useState(false);
+    const [, startTransition] = useTransition();
+    useEffect(() => {
+        if (full || list.length <= FIRST) return undefined;
+        const t = setTimeout(() => startTransition(() => setFull(true)), 0);
+        return () => clearTimeout(t);
+    }, [full, list.length]);
+    const shown = full ? list : list.slice(0, FIRST);
+    const stageFrom = useCallback((s) => onStage(listRef.current, listRef.current.indexOf(s)), [onStage]);
 
     const total = songs.reduce((t, s) => t + (s.duration_seconds || 0), 0);
     const readySongs = songs.filter((s) => s.status === 'ready');
@@ -393,6 +425,7 @@ export default function RepertoirePanel({
                         <input
                             value={query}
                             onChange={(e) => setQuery(e.target.value)}
+                            onFocus={() => setWantIndex(true)}
                             placeholder="Titre, artiste ou paroles…"
                             aria-label="Chercher dans le répertoire (titre, artiste ou paroles)"
                             className="h-8 w-full rounded-lg border border-white/10 bg-white/[0.04] pl-8 pr-7 text-sm text-cream outline-none transition-[border-color,box-shadow] placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/40"
@@ -487,8 +520,8 @@ export default function RepertoirePanel({
                     )}
                 </div>
             ) : (
-                <ul className="-mx-2 flex flex-col">
-                    {list.map((song, i) => (
+                <ul className={cn('-mx-2 flex flex-col transition-opacity duration-200', stale && 'opacity-60')} aria-busy={stale || undefined}>
+                    {shown.map((song, i) => (
                         <SongRow
                             key={song.id}
                             song={song}
@@ -500,7 +533,7 @@ export default function RepertoirePanel({
                             highlight={song.id === highlightId}
                             snippet={snippets.get(song.id)}
                             onOpen={onOpen}
-                            onStage={(s) => onStage(list, list.indexOf(s))}
+                            onStage={stageFrom}
                             onPlay={onPlay}
                             onStatusChange={onStatusChange}
                             onDelete={onDelete}
