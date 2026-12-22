@@ -7,6 +7,7 @@ import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { Calendar, Users, Mic2, LogOut } from 'lucide-react';
 import { cn } from '@/lib/utils';
+import { countdown, localDay } from '@/lib/when';
 import Avatar from './Avatar';
 
 const navLinks = [
@@ -24,7 +25,7 @@ export default function Sidebar() {
 
     useEffect(() => {
         const fetchUpcoming = async () => {
-            const today = new Date().toISOString().split('T')[0];
+            const today = localDay();
             const { data } = await supabase
                 .from('concerts')
                 .select('id, name, date, location')
@@ -97,7 +98,9 @@ export default function Sidebar() {
                                         </span>
                                         <span className="flex min-w-0 flex-col">
                                             <span className="truncate text-[13px] font-semibold text-cream">{c.name}</span>
-                                            {c.location && <span className="truncate text-[11px] text-muted-foreground">{c.location}</span>}
+                                            <span className="truncate text-[11px] text-muted-foreground">
+                                                {[countdown(c.date), c.location].filter(Boolean).join(' · ')}
+                                            </span>
                                         </span>
                                     </Link>
                                 );

@@ -12,6 +12,7 @@ import { Input } from '@/app/components/ui/input';
 import { Button } from '@/app/components/ui/button';
 import { useConfirm } from '@/app/components/ui/confirm-dialog';
 import { SafeImg } from '@/app/components/ui/safe-img';
+import { localDay } from '@/lib/when';
 
 const GROUP_COLORS = [
     { color: '#8B5CF6', label: 'Violet' },
@@ -103,7 +104,7 @@ export default function GroupsPage() {
             });
             setGroupMembers(members);
 
-            const today = new Date().toISOString().split('T')[0];
+            const today = localDay();
             const { data: reservations, error: resError } = await supabase
                 .from('reservations')
                 .select('*, groups(name, color)')

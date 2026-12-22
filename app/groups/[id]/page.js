@@ -26,6 +26,7 @@ import { useConfirm } from '@/app/components/ui/confirm-dialog';
 import { useRepertoireV2, updateSong, deleteSong, readLocal, writeLocal, statusOf } from '@/lib/repertoire';
 import { readiness } from '@/lib/setlist';
 import { formatDuration } from '@/lib/music';
+import { localDay } from '@/lib/when';
 
 const GROUP_COLORS = [
     { color: '#8B5CF6', label: 'Violet' },
@@ -108,7 +109,7 @@ export default function GroupPage() {
     const fetchAll = useCallback(async () => {
         if (!id) return;
         try {
-            const today = new Date().toISOString().split('T')[0];
+            const today = localDay();
             const [groupRes, membersRes, resaRes, repRes, gigsRes] = await Promise.all([
                 supabase.from('groups').select('*').eq('id', id).single(),
                 supabase.from('group_members').select('role, profiles(id, username)').eq('group_id', id),

@@ -3,6 +3,7 @@
 import { useState, useEffect, useRef, Suspense } from 'react';
 import { useSearchParams } from 'next/navigation';
 import { supabase } from '@/lib/supabase';
+import { countdown } from '@/lib/when';
 import { useAuth } from '@/app/contexts/AuthContext';
 import AppShell from '@/app/components/AppShell';
 import LoginPage from '@/app/login/LoginPage';
@@ -162,9 +163,16 @@ function ConcertsView() {
     const upcomingConcerts = concerts.filter(c => isUpcoming(c.date)).sort((a, b) => a.date.localeCompare(b.date));
     const pastConcerts = concerts.filter(c => !isUpcoming(c.date));
 
+    const myGroupIds = (profile?.groups || []).map((g) => g.id);
+
     const ConcertCard = ({ concert, past }) => {
         const sets = concertSets[concert.id] || [];
         const d = new Date(concert.date + 'T00:00:00');
+        const soon = past ? null : countdown(concert.date);
+        // Mes passages, dans l'ordre de la soirée
+        const mine = past ? [] : sets
+            .filter((s) => myGroupIds.includes(s.group_id))
+            .sort((a, b) => (a.start_time || '99').localeCompare(b.start_time || '99'));
         return (
             <div
                 className={cn(
@@ -190,7 +198,7 @@ function ConcertsView() {
                     {/* Lien étendu : le titre est un vrai bouton (clavier OK) dont la
                         zone cliquable couvre toute la carte via ::after ; les actions
                         repassent au-dessus avec z-10. */}
-                    <h3 className="truncate font-display text-base font-bold text-cream">
+                    <h3 className={cn('truncate font-display text-base font-bold text-cream', !past && (isAdmin ? 'max-md:pr-[4.5rem]' : 'max-md:pr-9'))}>
                         <button
                             type="button"
                             onClick={() => openConcert(concert)}
@@ -204,7 +212,25 @@ function ConcertsView() {
                             <MapPin className="h-3 w-3 shrink-0" />{concert.location}
                         </div>
                     )}
-                    <div className="mt-2 flex flex-wrap gap-3 text-xs text-muted-foreground">
+                    {mine.length > 0 && (
+                        <ul className="mt-2 space-y-0.5 text-xs font-medium text-cream">
+                            {mine.map((s) => (
+                                <li key={s.id} className="flex gap-1.5">
+                                    <span className="mt-[0.3em] h-2 w-2 shrink-0 rounded-full" style={{ backgroundColor: s.groups?.color || '#666' }} />
+                                    <span>
+                                        {s.start_time ? `Tu joues à ${s.start_time.slice(0, 5)}` : 'Tu joues'}{' '}
+                                        <span className="font-normal text-muted-foreground">avec {s.groups?.name || 'ton groupe'}</span>
+                                    </span>
+                                </li>
+                            ))}
+                        </ul>
+                    )}
+                    <div className="mt-2 flex flex-wrap gap-x-3 gap-y-1 text-xs text-muted-foreground">
+                        {soon && (
+                            <span className="font-semibold text-signal">
+                                {dayNames[d.getDay()]} · {soon}
+                            </span>
+                        )}
                         <span className="flex items-center gap-1">
                             <Users className="h-3 w-3" />{sets.length} groupe{sets.length !== 1 ? 's' : ''}
                         </span>
