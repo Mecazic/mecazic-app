@@ -5,6 +5,7 @@
 // le pupitre : on imprime une fois, chacun a son carnet.
 
 import PrintPortal from '@/app/components/PrintPortal';
+import { DiagramStrip } from '@/app/components/ChordDiagram';
 import SheetBody from '@/app/components/SheetBody';
 import { sheetView } from '@/lib/chords';
 import { readLocal } from '@/lib/repertoire';
@@ -15,12 +16,22 @@ export default function PrintSongbook({ groupName, subtitle, songs, auto = true,
     const withSheet = songs.filter((s) => (s.lyrics || '').trim());
     const without = songs.filter((s) => !(s.lyrics || '').trim());
     const latin = readLocal('sheet:latin', null); // même notation qu'à l'écran
+    // diagrammes : imprimés si on les affiche dans les fiches, pour le même instrument
+    const diagrams = readLocal('sheet:diagrams', false) === true;
+    const instrument = readLocal('sheet:instrument', 'guitar');
 
     return (
         <PrintPortal auto={auto} onDone={onDone}>
             {withSheet.map((song, i) => {
                 const v = sheetView(song.lyrics, { songKey: song.song_key, capo: song.capo, steps: song.steps || 0, latin });
                 const long = v.lineCount > 46;
+                // guitare : les formes (capo compris) ; piano, basse, ukulélé : ce qui sonne
+                const items = diagrams
+                    ? [...new Map(v.sheet.chords.slice(0, 24).map((c) => {
+                        const name = instrument === 'guitar' ? v.raw(c) : v.sound(c);
+                        return [name, { name, label: v.name(name) }];
+                    })).values()]
+                    : [];
                 const isLast = i === withSheet.length - 1;
                 return (
                     <article key={song.id ?? i} className={cn('print-sheet print-page')}>
@@ -35,6 +46,11 @@ export default function PrintSongbook({ groupName, subtitle, songs, auto = true,
                             </div>
                         </header>
                         {song.note && <p className="print-note">{song.note}</p>}
+                        {items.length > 0 && (
+                            <div className="print-diagrams">
+                                <DiagramStrip items={items} instrument={instrument} noteName={v.name} />
+                            </div>
+                        )}
                         <div className={cn('print-chords', long && 'print-cols-2')}>
                             <SheetBody sheet={v.sheet} tx={v.tx} fontSize={long ? '10.5pt' : '12.5pt'} />
                         </div>

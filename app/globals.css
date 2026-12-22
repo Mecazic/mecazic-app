@@ -519,3 +519,50 @@ html {
   border-top: 1px solid #bbb;
   padding-top: 6px;
 }
+
+/* Diagrammes imprimés (fiche, carnet) : noir sur blanc, touches et notes en gris */
+.print-diagrams {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 3mm 2mm;
+  margin: 0 0 9px;
+  padding-bottom: 7px;
+  border-bottom: 1px solid #bbb;
+  break-inside: avoid;
+  -webkit-print-color-adjust: exact;
+  print-color-adjust: exact;
+}
+.print-diagrams * {
+  color: #000 !important;
+}
+.print-diagrams svg line {
+  stroke: #000 !important;
+  stroke-opacity: 0.6;
+}
+.print-diagrams svg text {
+  fill: #000 !important;
+}
+.print-diagrams svg circle {
+  fill: #000 !important;
+}
+.print-diagrams svg circle[fill='none'] {
+  fill: none !important;
+  stroke: #000 !important;
+}
+.print-diagrams svg circle[fill^='rgba'] {
+  fill: #999 !important;
+}
+.print-diagrams svg rect[fill='var(--cream)'],
+.print-diagrams svg[aria-label^='Doigté'] rect[fill='var(--signal)'] {
+  fill: #000 !important;
+}
+.print-diagrams svg rect[fill^='rgba(236'] {
+  fill: #fff !important;
+  stroke: #000 !important;
+}
+.print-diagrams svg[aria-label^='Notes'] rect[fill='var(--signal)'] {
+  fill: #9a9a9a !important;
+}
+.print-diagrams svg[aria-label^='Notes'] rect[fill='#22D3EE'] {
+  fill: #4a4a4a !important;
+}

@@ -19,7 +19,7 @@ import { findSyncedLyrics } from '@/lib/music';
 import { alignLyrics, usableAlignment, indexAt } from '@/lib/lyricsync';
 import PrintPortal from '@/app/components/PrintPortal';
 import SheetBody from '@/app/components/SheetBody';
-import ChordDiagram, { PianoDiagram, BassDiagram } from '@/app/components/ChordDiagram';
+import ChordDiagram, { PianoDiagram, BassDiagram, DiagramStrip } from '@/app/components/ChordDiagram';
 import { cn } from '@/lib/utils';
 import { smoothScroll } from '@/lib/motion';
 import { parseSheet, transposeChord, preferFlats, capoSuggestion, simplifyChord, latinChord, sheetText, soundingKey } from '@/lib/chords';
@@ -661,6 +661,16 @@ export default function ChordSheet({
                         {[shownKey && `Tonalité ${shownKey}`, totalCapo > 0 && `Capo ${totalCapo}`, bpm && `${bpm} BPM`].filter(Boolean).join('  ·  ')}
                     </div>
                 </header>
+                {/* diagrammes affichés à l'écran : imprimés aussi, pour le même instrument */}
+                {showChords && showDiagrams && sheet.chords.length > 0 && (
+                    <div className="print-diagrams">
+                        <DiagramStrip
+                            items={(instrument === 'guitar' ? shownChords : soundChords).map((c) => ({ name: c, label: show(c) }))}
+                            instrument={instrument}
+                            noteName={show}
+                        />
+                    </div>
+                )}
                 <div className={cn('print-chords', lineCount > 46 && 'print-cols-2')}>
                     {renderGrid(lineCount > 46 ? '10.5pt' : '12.5pt')}
                 </div>

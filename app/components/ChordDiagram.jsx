@@ -176,3 +176,15 @@ export function BassDiagram({ name, label = name, noteName = (n) => n }) {
         </figure>
     );
 }
+
+// ------------------------------------------------------------------ rangée
+
+// Diagrammes des accords d'un morceau pour un instrument (fiche imprimée, carnet).
+// items : [{ name: accord en C D E, label: nom affiché }] ; noteName : notation des notes
+export function DiagramStrip({ items, instrument = 'guitar', noteName = (n) => n }) {
+    return items.map(({ name, label }) => (
+        instrument === 'piano' ? <PianoDiagram key={name} name={name} label={label} noteName={noteName} />
+            : instrument === 'bass' ? <BassDiagram key={name} name={name} label={label} noteName={noteName} />
+                : <ChordDiagram key={name} name={name} label={label} instrument={instrument === 'ukulele' ? 'ukulele' : 'guitar'} />
+    ));
+}
