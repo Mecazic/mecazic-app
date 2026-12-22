@@ -13,6 +13,7 @@ import { Button } from '@/app/components/ui/button';
 import { useConfirm } from '@/app/components/ui/confirm-dialog';
 import { SafeImg } from '@/app/components/ui/safe-img';
 import { localDay } from '@/lib/when';
+import { GroupGridSkeleton } from '@/app/components/ui/skeletons';
 
 const GROUP_COLORS = [
     { color: '#8B5CF6', label: 'Violet' },
@@ -404,9 +405,7 @@ export default function GroupsPage() {
             )}
 
             {loading ? (
-                <div className="flex items-center justify-center py-20">
-                    <Loader2 className="h-6 w-6 animate-spin text-signal" />
-                </div>
+                <GroupGridSkeleton />
             ) : groups.length === 0 ? (
                 <div className="flex flex-col items-center gap-2 py-16 text-center">
                     <Users className="h-12 w-12 text-muted-foreground/40" />

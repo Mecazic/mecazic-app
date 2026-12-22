@@ -16,10 +16,11 @@ import { concertIcs, programText, downloadIcs } from '@/lib/ics';
 import { cn } from '@/lib/utils';
 import { localDay, dayLabel } from '@/lib/when';
 import { collapseOut } from '@/lib/motion';
+import { ProgrammeSkeleton } from '@/app/components/ui/skeletons';
 import Link from 'next/link';
 import {
     ArrowLeft, CalendarDays, MapPin, Plus, ChevronUp, ChevronDown,
-    Pencil, Trash2, Loader2, Music, MessageSquare, Mic2, ListMusic, Maximize2, PenLine,
+    Pencil, Trash2, Music, MessageSquare, Mic2, ListMusic, Maximize2, PenLine,
     MoreHorizontal, Printer, Copy, Check, AlertTriangle, GripVertical, CalendarPlus, CalendarClock,
 } from 'lucide-react';
 import { useRepertoireV2, transposeOf, saveTransposeOf, statusOf } from '@/lib/repertoire';
@@ -402,11 +403,9 @@ export default function ConcertDetail({ concert, onBack, onRefresh, groups, user
 
             {/* Programme */}
             {loading ? (
-                <div className="flex items-center justify-center py-16">
-                    <Loader2 className="h-6 w-6 animate-spin text-signal" />
-                </div>
+                <ProgrammeSkeleton />
             ) : (
-                <div className="glass rounded-xl p-6">
+                <div className="glass rounded-xl p-6 animate-in fade-in duration-300">
                     <div className="mb-6 flex items-center justify-between">
                         <h2 className="font-display text-lg font-bold tracking-normal text-cream">Programme</h2>
                         <Button

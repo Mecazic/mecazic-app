@@ -87,7 +87,6 @@ export default function ReservationModal({ slot, onClose, onCreated }) {
             }
 
             // Check for conflicts
-            const endTime = getEndTime();
             const { data: conflicts } = await supabase
                 .from('reservations')
                 .select('id, start_time, duration, groups(name)')

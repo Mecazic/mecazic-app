@@ -4,7 +4,6 @@ import { useState } from 'react';
 import { supabase } from '@/lib/supabase';
 import { AlertCircle } from 'lucide-react';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/app/components/ui/dialog';
-import { Input } from '@/app/components/ui/input';
 import { TimeField } from '@/app/components/ui/date-time-field';
 import { Button } from '@/app/components/ui/button';
 import { cn } from '@/lib/utils';

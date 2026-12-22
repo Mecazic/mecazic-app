@@ -5,6 +5,7 @@ import { useSearchParams } from 'next/navigation';
 import { supabase } from '@/lib/supabase';
 import { countdown } from '@/lib/when';
 import { collapseOut } from '@/lib/motion';
+import { ConcertListSkeleton } from '@/app/components/ui/skeletons';
 import { useAuth } from '@/app/contexts/AuthContext';
 import AppShell from '@/app/components/AppShell';
 import LoginPage from '@/app/login/LoginPage';
@@ -311,9 +312,7 @@ function ConcertsView() {
                     </div>
 
                     {loading ? (
-                        <div className="flex items-center justify-center py-20">
-                            <Loader2 className="h-6 w-6 animate-spin text-signal" />
-                        </div>
+                        <ConcertListSkeleton />
                     ) : concerts.length === 0 ? (
                         <div className="flex flex-col items-center gap-2 py-16 text-center">
                             <Mic2 className="h-12 w-12 text-muted-foreground/40" />

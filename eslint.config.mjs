@@ -10,6 +10,7 @@ export default defineConfig([
         rules: {
             'react-hooks/set-state-in-effect': 'warn',
             'react-hooks/immutability': 'warn',
+            'no-unused-vars': ['warn', { args: 'none', ignoreRestSiblings: true, caughtErrors: 'none' }],
         },
     },
     globalIgnores(['.next/**', 'out/**', 'build/**', 'node_modules/**', 'supabase/**', 'next-env.d.ts']),
