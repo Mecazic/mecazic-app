@@ -9,9 +9,9 @@
 //   inséré au curseur (accords déjà utilisés + accords de la tonalité)
 
 import { useMemo, useRef, useState } from 'react';
-import { Wand2, Download, Loader2, HelpCircle, Check } from 'lucide-react';
+import { Wand2, Download, Loader2, HelpCircle, Check, ListTree, Undo2 } from 'lucide-react';
 import ChordSheet from '@/app/components/ChordSheet';
-import { looksLikeChordsOverLyrics, chordsOverLyricsToChordPro, parseSheet, keyChords, sectionLabel, chordName, latinChord, soundingKey } from '@/lib/chords';
+import { looksLikeChordsOverLyrics, chordsOverLyricsToChordPro, parseSheet, keyChords, sectionLabel, chordName, latinChord, soundingKey, structureLyrics } from '@/lib/chords';
 import { readLocal } from '@/lib/repertoire';
 import { cn } from '@/lib/utils';
 
@@ -23,6 +23,11 @@ export default function ChordEditor({ value, onChange, onFetchLyrics, songKey, c
     const [fetching, setFetching] = useState(false);
     const [showHelp, setShowHelp] = useState(false);
     const canConvert = looksLikeChordsOverLyrics(value);
+    // paroles brutes sans sections (collées, ou récupérées avant le rangement
+    // automatique) : proposer de les ranger en Couplet / Refrain…
+    const structured = useMemo(() => (value && !canConvert ? structureLyrics(value) : ''), [value, canConvert]);
+    const canStructure = Boolean(structured) && structured !== value.replace(/\r\n?/g, '\n').trim();
+    const [undo, setUndo] = useState(null); // { before, after } : « Défaire » tant que rien n'a bougé
 
     // ---- palette : accords de la grille (dans l'ordre), puis ceux de la tonalité
     const caret = useRef(null); // dernière position du curseur dans le texte
@@ -122,6 +127,12 @@ export default function ChordEditor({ value, onChange, onFetchLyrics, songKey, c
         });
     };
 
+    const structureAll = () => {
+        setUndo({ before: value, after: structured });
+        onChange(structured);
+        flash('Paroles rangées en sections : vérifie l\'aperçu, corrige si besoin.');
+    };
+
     const convertAll = () => {
         onChange(chordsOverLyricsToChordPro(value));
         flash('Accords convertis.');
@@ -161,6 +172,18 @@ export default function ChordEditor({ value, onChange, onFetchLyrics, songKey, c
                         <button type="button" className={cn(chip, 'border-signal/40 text-signal hover:text-signal')} onClick={convertAll}>
                             <Wand2 className="mr-1 inline h-3 w-3" />
                             Convertir les accords
+                        </button>
+                    )}
+                    {canStructure && (
+                        <button type="button" className={cn(chip, 'border-signal/40 text-signal hover:text-signal')} onClick={structureAll} title="Repère les refrains qui reviennent, les couplets, le pont…">
+                            <ListTree className="mr-1 inline h-3 w-3" />
+                            Ranger en sections
+                        </button>
+                    )}
+                    {undo && undo.after === value && (
+                        <button type="button" className={chip} onClick={() => { onChange(undo.before); setUndo(null); }}>
+                            <Undo2 className="mr-1 inline h-3 w-3" />
+                            Défaire
                         </button>
                     )}
                     {onFetchLyrics && (
