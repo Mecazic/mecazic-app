@@ -10,11 +10,11 @@ import {
 } from 'lucide-react';
 import { Button } from '@/app/components/ui/button';
 import StatusPill from '@/app/components/StatusPill';
-import { useCover, useKeyName, STATUSES, statusOf, transposeOf } from '@/lib/repertoire';
+import { useCover, useKeyName, useLocalState, STATUSES, statusOf, transposeOf } from '@/lib/repertoire';
 import PrintSongbook from '@/app/components/PrintSongbook';
 import { formatDuration, findLyrics } from '@/lib/music';
 import { youtubeId } from '@/lib/youtube';
-import { looksLikeChordsOverLyrics, lyricLines, lyricsMatch } from '@/lib/chords';
+import { looksLikeChordsOverLyrics, lyricLines, lyricsMatch, chordName } from '@/lib/chords';
 import { cn } from '@/lib/utils';
 
 const SORTS = [
@@ -26,7 +26,9 @@ const SORTS = [
 const STATUS_ORDER = { ready: 0, learning: 1, to_learn: 2 };
 
 const norm = (s) => (s || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
-const hasChordsIn = (lyrics) => Boolean(lyrics) && (/\[[A-G][#b]?[^\]\s]{0,8}\]/.test(lyrics) || looksLikeChordsOverLyrics(lyrics));
+// [Am] comme [Lam] : un accord entre crochets, ou une grille « accords au-dessus »
+const hasChordsIn = (lyrics) => Boolean(lyrics)
+    && ((lyrics.match(/\[[^\]\s]{1,12}\]/g) || []).some((t) => chordName(t.slice(1, -1))) || looksLikeChordsOverLyrics(lyrics));
 
 function totalLabel(seconds) {
     const m = Math.round(seconds / 60);
@@ -204,7 +206,13 @@ export default function RepertoirePanel({
         }
     };
     const [filter, setFilter] = useState('all');
-    const [sort, setSort] = useState('title');
+    // tri gardé d'une visite à l'autre (le filtre non : il cacherait des morceaux sans prévenir)
+    const [savedSort, setSort] = useLocalState('repertoire:sort', 'title');
+    const sort = SORTS.some((s) => s.id === savedSort) && (v2 || savedSort !== 'status') ? savedSort : 'title';
+
+    // « Sans accords » : les grilles à écrire pour les guitaristes (avec le filtre de statut)
+    const [onlyNoChords, setOnlyNoChords] = useState(false);
+    const noChords = useMemo(() => songs.filter((s) => !hasChordsIn(s.lyrics)).length, [songs]);
 
     const counts = useMemo(() => {
         const c = { all: songs.length };
@@ -226,6 +234,7 @@ export default function RepertoirePanel({
             return Boolean(m);
         });
         if (v2 && filter !== 'all') out = out.filter((s) => (s.status || 'to_learn') === filter);
+        if (onlyNoChords) out = out.filter((s) => !hasChordsIn(s.lyrics));
         const byTitle = (a, b) => (a.title || '').localeCompare(b.title || '', 'fr', { sensitivity: 'base' });
         out = [...out].sort((a, b) => {
             if (sort === 'artist') return (a.artist || '').localeCompare(b.artist || '', 'fr', { sensitivity: 'base' }) || byTitle(a, b);
@@ -236,12 +245,12 @@ export default function RepertoirePanel({
         // titre / artiste d'abord, puis les morceaux trouvés dans les paroles
         if (found.size) out = [...out.filter((s) => !found.has(s.id)), ...out.filter((s) => found.has(s.id))];
         return { list: out, snippets: found };
-    }, [songs, query, filter, sort, v2, lyricIndex]);
+    }, [songs, query, filter, sort, v2, lyricIndex, onlyNoChords]);
 
     const total = songs.reduce((t, s) => t + (s.duration_seconds || 0), 0);
     const readySongs = songs.filter((s) => s.status === 'ready');
     const readyTotal = readySongs.reduce((t, s) => t + (s.duration_seconds || 0), 0);
-    const filtered = query.trim() || (v2 && filter !== 'all');
+    const filtered = query.trim() || (v2 && filter !== 'all') || onlyNoChords;
 
     // Carnet : les grilles des morceaux affichés (filtre et tri compris)
     const [printing, setPrinting] = useState(false);
@@ -416,6 +425,23 @@ export default function RepertoirePanel({
                         </div>
                     )}
 
+                    {(noChords > 0 || onlyNoChords) && (
+                        <button
+                            type="button"
+                            onClick={() => setOnlyNoChords((v) => !v)}
+                            aria-pressed={onlyNoChords}
+                            title="Morceaux sans grille d'accords : à écrire pour les guitaristes"
+                            className={cn(
+                                'flex h-8 items-center gap-1.5 rounded-lg border px-2.5 text-[11px] font-semibold transition-colors',
+                                onlyNoChords ? 'border-signal/50 bg-signal/15 text-cream' : 'border-white/10 bg-white/[0.03] text-muted-foreground hover:text-cream'
+                            )}
+                        >
+                            <Guitar className="h-3.5 w-3.5" />
+                            Sans accords
+                            <span className="font-mono text-[10px] text-muted-foreground">{noChords}</span>
+                        </button>
+                    )}
+
                     <label className="relative flex h-8 items-center">
                         <ArrowDownAZ className="pointer-events-none absolute left-2 h-3.5 w-3.5 text-muted-foreground" />
                         <select
@@ -455,7 +481,7 @@ export default function RepertoirePanel({
                 <div className="flex flex-col items-center gap-2 py-8 text-center text-sm text-muted-foreground">
                     Aucun morceau ne correspond.
                     {filtered && (
-                        <Button size="sm" variant="ghost" onClick={() => { setQuery(''); setFilter('all'); }}>
+                        <Button size="sm" variant="ghost" onClick={() => { setQuery(''); setFilter('all'); setOnlyNoChords(false); }}>
                             Tout afficher
                         </Button>
                     )}
