@@ -10,12 +10,13 @@ import PrintSetlist from './PrintSetlist';
 import {
     DropdownMenu, DropdownMenuTrigger, DropdownMenuContent, DropdownMenuItem,
 } from '@/app/components/ui/dropdown-menu';
-import { setlistText, playedKey } from '@/lib/setlist';
+import { setlistText, playedKey, moveItem } from '@/lib/setlist';
+import SortableRows from './SortableRows';
 import { cn } from '@/lib/utils';
 import {
     ArrowLeft, CalendarDays, MapPin, Plus, ChevronUp, ChevronDown,
     Pencil, Trash2, Loader2, Music, MessageSquare, Mic2, ListMusic, Maximize2, PenLine,
-    MoreHorizontal, Printer, Copy, Check, AlertTriangle,
+    MoreHorizontal, Printer, Copy, Check, AlertTriangle, GripVertical,
 } from 'lucide-react';
 import { useRepertoireV2, transposeOf, saveTransposeOf, statusOf } from '@/lib/repertoire';
 
@@ -146,18 +147,7 @@ export default function ConcertDetail({ concert, onBack, onRefresh, groups, user
 
     // Déplacement : on réordonne localement tout de suite, puis on renumérote
     // toute la liste en base (0, 1, 2…) → plus de doublons d'ordre qui bloquent ↑/↓.
-    const reorder = (list, idx, direction, field) => {
-        const swapIdx = idx + direction;
-        if (idx < 0 || swapIdx < 0 || swapIdx >= list.length) return null;
-        const next = [...list];
-        [next[idx], next[swapIdx]] = [next[swapIdx], next[idx]];
-        const changed = [];
-        const renumbered = next.map((item, i) => {
-            if (item[field] !== i) changed.push({ id: item.id, value: i });
-            return { ...item, [field]: i };
-        });
-        return { renumbered, changed };
-    };
+    const reorder = (list, idx, direction, field) => moveItem(list, idx, idx + direction, field);
 
     const persistOrder = async (table, field, changed) => {
         const results = await Promise.all(changed.map((c) => supabase.from(table).update({ [field]: c.value }).eq('id', c.id)));
@@ -176,6 +166,14 @@ export default function ConcertDetail({ concert, onBack, onRefresh, groups, user
     const handleMoveSong = async (setId, songId, direction) => {
         const list = songs[setId] || [];
         const r = reorder(list, list.findIndex((s) => s.id === songId), direction, 'song_order');
+        if (!r) return;
+        setSongs((m) => ({ ...m, [setId]: r.renumbered }));
+        await persistOrder('set_songs', 'song_order', r.changed);
+    };
+
+    // Glisser-déposer : le morceau `from` va directement à la place `to`
+    const handleDropSong = async (setId, from, to) => {
+        const r = moveItem(songs[setId] || [], from, to, 'song_order');
         if (!r) return;
         setSongs((m) => ({ ...m, [setId]: r.renumbered }));
         await persistOrder('set_songs', 'song_order', r.changed);
@@ -543,9 +541,21 @@ export default function ConcertDetail({ concert, onBack, onRefresh, groups, user
                                                             Aucune chanson — ajoute la première.
                                                         </div>
                                                     ) : (
-                                                        <div className="py-1">
-                                                            {setSongs.map((song, songIdx) => (
-                                                                <div key={song.id} className="group flex flex-wrap items-center gap-x-3 gap-y-1 px-4 py-2 transition-colors hover:bg-panel/60">
+                                                        <SortableRows
+                                                            className="py-1"
+                                                            items={setSongs}
+                                                            onMove={(from, to) => handleDropSong(set.id, from, to)}
+                                                            renderRow={(song, songIdx, { handle }) => (
+                                                                <div className="group flex flex-wrap items-center gap-x-3 gap-y-1 py-2 pl-2 pr-4 transition-colors hover:bg-panel/60">
+                                                                    <button
+                                                                        type="button"
+                                                                        {...handle}
+                                                                        aria-label={`Déplacer ${song.title}`}
+                                                                        title="Glisser pour changer l'ordre (ou Alt + ↑/↓)"
+                                                                        className="-mr-1.5 flex h-7 w-5 shrink-0 cursor-grab items-center justify-center rounded text-muted-foreground/40 transition-colors hover:text-cream focus-visible:text-cream focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/60 active:cursor-grabbing max-md:text-muted-foreground/70"
+                                                                    >
+                                                                        <GripVertical className="h-4 w-4" />
+                                                                    </button>
                                                                     <div className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-panel font-mono text-[11px] font-bold text-muted-foreground">
                                                                         {songIdx + 1}
                                                                     </div>
@@ -634,8 +644,8 @@ export default function ConcertDetail({ concert, onBack, onRefresh, groups, user
                                                                         </div>
                                                                     </div>
                                                                 </div>
-                                                            ))}
-                                                        </div>
+                                                            )}
+                                                        />
                                                     )}
                                                 </div>
                                             )}
