@@ -64,7 +64,7 @@ export default function SortableRows({ items, getKey = (it) => it.id, onMove, re
     };
 
     return (
-        <div className={cn(drag && 'select-none', className)}>
+        <div className={cn(drag && 'select-none', className)} data-dragging={drag ? '' : undefined}>
             {/* eslint-disable-next-line react-hooks/refs -- rowRefs n'est lu que dans onPointerDown (événement), jamais au rendu */}
             {items.map((item, i) => {
                 const dragging = drag?.from === i;

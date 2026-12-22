@@ -1,10 +1,11 @@
 'use client';
 
-import { useState, useEffect, useCallback, Suspense } from 'react';
+import { useState, useEffect, useCallback, useRef, Suspense } from 'react';
 import { useParams, useRouter, useSearchParams } from 'next/navigation';
 import Link from 'next/link';
 import { supabase } from '@/lib/supabase';
 import { readCache, writeCache } from '@/lib/pagecache';
+import { keepSame, firstChanged, useRefreshOnReturn } from '@/lib/refresh';
 import { useAuth } from '@/app/contexts/AuthContext';
 import AppShell from '@/app/components/AppShell';
 import LoginPage from '@/app/login/LoginPage';
@@ -154,7 +155,11 @@ function GroupView() {
     const [saving, setSaving] = useState(false);
     const { confirm, notice, confirmUi } = useConfirm();
 
-    const fetchAll = useCallback(async () => {
+    // quiet : rafraîchissement en arrière-plan (retour sur l'onglet) → une erreur
+    // réseau ne change rien à l'écran (jamais « groupe introuvable » pour une coupure)
+    const repRef = useRef(repertoire);
+    useEffect(() => { repRef.current = repertoire; }, [repertoire]);
+    const fetchAll = useCallback(async ({ quiet = false } = {}) => {
         if (!id) return;
         try {
             const today = localDay();
@@ -168,21 +173,29 @@ function GroupView() {
                     .eq('group_id', id),
             ]);
 
+            if (quiet && [groupRes, membersRes, resaRes, repRes, gigsRes].some((r) => r.error)) return;
             if (groupRes.error || !groupRes.data) {
                 setNotFound(true);
                 return;
             }
-            setGroup(groupRes.data);
-            setMembers((membersRes.data || []).filter(m => m.profiles).map(m => ({ ...m.profiles, role: m.role })));
-            setReservations(resaRes.data || []);
-            setRepertoire(repRes.data || []);
-            setGigs(
-                (gigsRes.data || [])
+            if (quiet) {
+                // morceau ajouté ou modifié par un autre membre : mis en évidence
+                const changed = firstChanged(repRef.current, repRes.data);
+                if (changed) {
+                    setHighlightId(changed.id);
+                    setTimeout(() => setHighlightId((h) => (h === changed.id ? null : h)), 2600);
+                }
+            }
+            setGroup((g) => keepSame(g, groupRes.data));
+            setMembers((list) => keepSame(list, (membersRes.data || []).filter(m => m.profiles).map(m => ({ ...m.profiles, role: m.role }))));
+            setReservations((list) => keepSame(list, resaRes.data || []));
+            setRepertoire((list) => keepSame(list, repRes.data || []));
+            setGigs((list) => keepSame(list, (gigsRes.data || [])
                     .filter((g) => g.concerts?.date && g.concerts.date >= today)
                     .sort((a, b) => a.concerts.date.localeCompare(b.concerts.date) || (a.start_time || '').localeCompare(b.start_time || ''))
-                    .slice(0, 5)
-            );
+                    .slice(0, 5)));
         } catch (err) {
+            if (quiet) return;
             console.error('Erreur chargement groupe:', err);
         } finally {
             setLoading(false);
@@ -192,6 +205,8 @@ function GroupView() {
     useEffect(() => {
         if (user) fetchAll();
     }, [user, fetchAll]);
+    // retour sur l'onglet, téléphone rallumé, ou toutes les 2 min en répét'
+    useRefreshOnReturn(() => fetchAll({ quiet: true }), { enabled: Boolean(user) && !loading && !notFound });
 
     if (authLoading) {
         return (

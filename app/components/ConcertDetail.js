@@ -26,6 +26,7 @@ import {
     MoreHorizontal, Printer, Copy, Check, AlertTriangle, GripVertical, CalendarPlus, CalendarClock, BookOpen,
 } from 'lucide-react';
 import { useRepertoireV2, transposeOf, saveTransposeOf, statusOf, useKeyName } from '@/lib/repertoire';
+import { keepSame, keepSameMap, useRefreshOnReturn } from '@/lib/refresh';
 
 import { Button } from '@/app/components/ui/button';
 import { useConfirm } from '@/app/components/ui/confirm-dialog';
@@ -63,68 +64,61 @@ export default function ConcertDetail({ concert, onBack, onRefresh, groups, user
 
     // La roue n'apparaît qu'au premier chargement : ensuite on rafraîchit en silence
     // (sinon tout le programme clignote à chaque déplacement ou suppression).
+    // Tout est lu avant d'être affiché : passages et chansons arrivent ensemble.
+    // quiet : rafraîchissement en arrière-plan → une erreur réseau ne vide rien.
     const firstLoad = useRef(true);
-    const fetchSets = async () => {
+    const fetchSets = async ({ quiet = false } = {}) => {
         if (firstLoad.current) setLoading(true);
-        const { data: setsData } = await supabase
+        const failed = (r) => quiet && r.error;
+        const setsRes = await supabase
             .from('concert_sets')
             .select('*, groups(name, color)')
             .eq('concert_id', concert.id)
             .order('set_order');
-
-        setSets(setsData || []);
+        if (failed(setsRes)) return;
+        const setsData = setsRes.data || [];
 
         // Répertoires des groupes à l'affiche : setlist depuis le répertoire + mode scène
-        const groupIds = [...new Set((setsData || []).map((s) => s.group_id).filter(Boolean))];
-        if (groupIds.length > 0) {
-            const { data: repData } = await supabase.from('group_repertoire').select('*').in('group_id', groupIds);
-            const byGroup = {};
-            (repData || []).forEach((r) => { (byGroup[r.group_id] ||= []).push(r); });
-            setRepertoires(byGroup);
-        } else {
-            setRepertoires({});
-        }
-
-        // Répétitions (réservations de la salle) de chaque groupe d'ici le concert
+        const groupIds = [...new Set(setsData.map((s) => s.group_id).filter(Boolean))];
         const today = localDay();
-        if (groupIds.length > 0 && concert.date >= today) {
-            const { data: resaData } = await supabase
-                .from('reservations')
-                .select('id, group_id, date, start_time, duration')
-                .in('group_id', groupIds)
-                .gte('date', today)
-                .lte('date', concert.date)
-                .order('date')
-                .order('start_time');
-            const byGroup = {};
-            (resaData || []).forEach((r) => { (byGroup[r.group_id] ||= []).push(r); });
-            setRehearsals(byGroup);
-        } else {
-            setRehearsals({});
-        }
+        const setIds = setsData.map((s) => s.id);
+        const none = Promise.resolve({ data: [] });
+        const [repRes, resaRes, songsRes] = await Promise.all([
+            groupIds.length ? supabase.from('group_repertoire').select('*').in('group_id', groupIds) : none,
+            // Répétitions (réservations de la salle) de chaque groupe d'ici le concert
+            groupIds.length && concert.date >= today
+                ? supabase
+                    .from('reservations')
+                    .select('id, group_id, date, start_time, duration')
+                    .in('group_id', groupIds)
+                    .gte('date', today)
+                    .lte('date', concert.date)
+                    .order('date')
+                    .order('start_time')
+                : none,
+            setIds.length ? supabase.from('set_songs').select('*').in('set_id', setIds).order('song_order') : none,
+        ]);
+        if ([repRes, resaRes, songsRes].some(failed)) return;
+        const group = (rows, key) => {
+            const out = {};
+            (rows || []).forEach((r) => { (out[r[key]] ||= []).push(r); });
+            return out;
+        };
 
-        // Fetch songs for all sets
-        const setIds = (setsData || []).map(s => s.id);
-        if (setIds.length > 0) {
-            const { data: songsData } = await supabase
-                .from('set_songs')
-                .select('*')
-                .in('set_id', setIds)
-                .order('song_order');
-
-            const songsMap = {};
-            (songsData || []).forEach(song => {
-                if (!songsMap[song.set_id]) songsMap[song.set_id] = [];
-                songsMap[song.set_id].push(song);
-            });
-            setSongs(songsMap);
-        } else {
-            setSongs({});
-        }
-
+        setSets((list) => keepSame(list, setsData));
+        setRepertoires((m) => keepSameMap(m, group(repRes.data, 'group_id')));
+        setRehearsals((m) => keepSameMap(m, group(resaRes.data, 'group_id')));
+        setSongs((m) => keepSameMap(m, group(songsRes.data, 'set_id')));
         setLoading(false);
         firstLoad.current = false;
     };
+    // retour sur l'onglet, ou toutes les 2 min : la setlist modifiée par un autre
+    // groupe arrive ; jamais pendant un glisser-déposer ou une fenêtre ouverte
+    useRefreshOnReturn(() => {
+        if (showSetModal || showSongModal || pickerSet || repAdd || printSet || bookSet || stage) return;
+        if (document.querySelector('[data-dragging]')) return;
+        fetchSets({ quiet: true });
+    }, { enabled: !loading });
 
     const handleDeleteSet = async (setId, rowEl) => {
         const ok = await confirm({

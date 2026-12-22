@@ -7,6 +7,7 @@ import { countdown } from '@/lib/when';
 import { collapseOut } from '@/lib/motion';
 import { ConcertListSkeleton } from '@/app/components/ui/skeletons';
 import { readCache, writeCache } from '@/lib/pagecache';
+import { keepSame, keepSameMap, useRefreshOnReturn } from '@/lib/refresh';
 import { useAuth } from '@/app/contexts/AuthContext';
 import AppShell from '@/app/components/AppShell';
 import LoginPage from '@/app/login/LoginPage';
@@ -47,6 +48,11 @@ function ConcertsView() {
     useEffect(() => {
         if (user) fetchConcerts();
     }, [user]);
+    // retour sur l'onglet, ou toutes les 2 min (pas pendant la création ou la modification d'un concert)
+    useRefreshOnReturn(() => {
+        if (showCreateModal || editConcert) return;
+        fetchConcerts({ quiet: true });
+    }, { enabled: Boolean(user) && !loading });
 
     // ---- Concert ouvert = dans l'URL (/concerts?c=<id>) : lien direct depuis la
     // page d'un groupe ou la barre latérale, et le bouton « retour » du navigateur
@@ -86,8 +92,9 @@ function ConcertsView() {
         if (c) setSelectedConcert(c);
     }, [cParam, concerts]);
 
-    const fetchConcerts = async () => {
-        if (!readCache(cacheKey)) setLoading(true);
+    // quiet : rafraîchissement en arrière-plan → une erreur réseau ne vide pas la liste
+    const fetchConcerts = async ({ quiet = false } = {}) => {
+        if (!quiet && !readCache(cacheKey)) setLoading(true);
 
         try {
             const { data: concertsData, error: concertError } = await supabase
@@ -95,6 +102,7 @@ function ConcertsView() {
                 .select('*')
                 .order('date', { ascending: false });
 
+            if (concertError && quiet) return;
             if (concertError) console.error("Error fetching concerts:", concertError);
 
             // Fetch sets for all concerts
@@ -103,6 +111,7 @@ function ConcertsView() {
                 .select('*, groups(name, color)')
                 .order('set_order');
 
+            if (setsError && quiet) return;
             if (setsError) console.error("Error fetching sets:", setsError);
 
             const setsMap = {};
@@ -111,9 +120,10 @@ function ConcertsView() {
                 setsMap[s.concert_id].push(s);
             });
             // concerts et passages ensemble : pas de cartes affichées sans leurs passages
-            setConcerts(concertsData || []);
-            setConcertSets(setsMap);
+            setConcerts((list) => keepSame(list, concertsData || []));
+            setConcertSets((m) => keepSameMap(m, setsMap));
         } catch (err) {
+            if (quiet) return;
             console.error("Exception in fetchConcerts:", err);
         } finally {
             setLoading(false);
