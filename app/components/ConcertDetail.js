@@ -12,11 +12,12 @@ import {
 } from '@/app/components/ui/dropdown-menu';
 import { setlistText, playedKey, moveItem, matchRepertoire, readiness } from '@/lib/setlist';
 import SortableRows from './SortableRows';
+import { concertIcs, programText, downloadIcs } from '@/lib/ics';
 import { cn } from '@/lib/utils';
 import {
     ArrowLeft, CalendarDays, MapPin, Plus, ChevronUp, ChevronDown,
     Pencil, Trash2, Loader2, Music, MessageSquare, Mic2, ListMusic, Maximize2, PenLine,
-    MoreHorizontal, Printer, Copy, Check, AlertTriangle, GripVertical,
+    MoreHorizontal, Printer, Copy, Check, AlertTriangle, GripVertical, CalendarPlus,
 } from 'lucide-react';
 import { useRepertoireV2, transposeOf, saveTransposeOf, statusOf } from '@/lib/repertoire';
 
@@ -38,6 +39,7 @@ export default function ConcertDetail({ concert, onBack, onRefresh, groups, user
     const [stage, setStage] = useState(null); // { songs, index }
     const [printSet, setPrintSet] = useState(null);
     const [copiedSet, setCopiedSet] = useState(null);
+    const [copiedProgram, setCopiedProgram] = useState(false);
     const [, setTick] = useState(0);
     const v2 = useRepertoireV2();
     const isAdmin = profile?.role === 'admin';
@@ -216,6 +218,27 @@ export default function ConcertDetail({ concert, onBack, onRefresh, groups, user
         }
     };
 
+    // ---- Concert entier : agenda (.ics) et programme à partager
+    const myGroupIds = (profile?.groups || []).map((g) => g.id);
+    const concertUrl = () => `${window.location.origin}/concerts?c=${concert.id}`;
+
+    const addToCalendar = () => {
+        const ics = concertIcs(concert, sets, { songsBySet: songs, myGroupIds, url: concertUrl() });
+        const slug = (concert.name || 'concert').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-zA-Z0-9]+/g, '-').replace(/^-|-$/g, '').toLowerCase();
+        downloadIcs(`${slug || 'concert'}-${concert.date}.ics`, ics);
+    };
+
+    const copyProgram = async () => {
+        const text = `${programText(concert, sets, { songsBySet: songs, dateLabel: formattedDate })}\n\n${concertUrl()}`;
+        try {
+            await navigator.clipboard.writeText(text);
+            setCopiedProgram(true);
+            setTimeout(() => setCopiedProgram(false), 2200);
+        } catch {
+            await notice({ title: 'Copie impossible', description: 'Le navigateur a refusé l\'accès au presse-papiers.' });
+        }
+    };
+
     const openStage = (set, index = 0) => {
         const list = stageSongsFor(set);
         if (list.length) setStage({ songs: list, index });
@@ -274,6 +297,24 @@ export default function ConcertDetail({ concert, onBack, onRefresh, groups, user
                 {concert.description && (
                     <p className="mt-2 text-sm leading-relaxed text-muted-foreground">{concert.description}</p>
                 )}
+                <div className="mt-4 flex flex-wrap gap-2">
+                    <Button variant="outline" size="sm" onClick={addToCalendar} aria-label="Ajouter à mon agenda" title="Télécharge un fichier .ics (Google Agenda, Apple Calendrier, Outlook)">
+                        <CalendarPlus className="h-3.5 w-3.5" />
+                        <span className="sm:hidden">Agenda</span>
+                        <span className="hidden sm:inline">Ajouter à mon agenda</span>
+                    </Button>
+                    <Button variant="outline" size="sm" onClick={copyProgram} disabled={!sets.length} aria-label={copiedProgram ? 'Programme copié' : 'Copier le programme'} title="Le programme complet, à coller dans WhatsApp">
+                        {copiedProgram ? <Check className="h-3.5 w-3.5 text-chart-3" /> : <Copy className="h-3.5 w-3.5" />}
+                        {copiedProgram ? (
+                            'Copié'
+                        ) : (
+                            <>
+                                <span className="sm:hidden">Programme</span>
+                                <span className="hidden sm:inline">Copier le programme</span>
+                            </>
+                        )}
+                    </Button>
+                </div>
             </div>
 
             {/* Barre de stats */}
@@ -495,9 +536,17 @@ export default function ConcertDetail({ concert, onBack, onRefresh, groups, user
                                                 )}
                                             </div>
 
-                                            {/* Setlist déployée */}
-                                            {isExpanded && (
-                                                <div className="mt-2 overflow-hidden rounded-md border border-border bg-card animate-in fade-in slide-in-from-top-1 duration-200">
+                                            {/* Setlist déployée : toujours montée, la hauteur s'anime (0fr ↔ 1fr)
+                                                à l'ouverture comme à la fermeture ; repliée = inerte (ni clic ni Tab) */}
+                                            <div
+                                                className={cn(
+                                                    'grid transition-[grid-template-rows,opacity] duration-300 ease-out motion-reduce:transition-none',
+                                                    isExpanded ? 'grid-rows-[1fr] opacity-100' : 'grid-rows-[0fr] opacity-0'
+                                                )}
+                                                inert={!isExpanded}
+                                            >
+                                            <div className="min-h-0 overflow-hidden">
+                                                <div className="mt-2 overflow-hidden rounded-md border border-border bg-card">
                                                     <div className="flex items-center justify-between border-b border-border px-4 py-3">
                                                         <h4 className="flex items-center gap-2 font-display text-sm font-semibold tracking-normal text-cream">
                                                             Setlist
@@ -561,7 +610,7 @@ export default function ConcertDetail({ concert, onBack, onRefresh, groups, user
                                                             items={setSongs}
                                                             onMove={(from, to) => handleDropSong(set.id, from, to)}
                                                             renderRow={(song, songIdx, { handle }) => (
-                                                                <div className="group flex flex-wrap items-center gap-x-3 gap-y-1 py-2 pl-2 pr-4 transition-colors hover:bg-panel/60">
+                                                                <div className="group flex flex-wrap items-center gap-x-3 gap-y-1 py-2 pl-2 pr-4 transition-colors hover:bg-panel/60 animate-in fade-in slide-in-from-bottom-1 duration-300">
                                                                     <button
                                                                         type="button"
                                                                         {...handle}
@@ -663,7 +712,8 @@ export default function ConcertDetail({ concert, onBack, onRefresh, groups, user
                                                         />
                                                     )}
                                                 </div>
-                                            )}
+                                            </div>
+                                            </div>
                                         </div>
                                     </div>
                                 );

@@ -26,6 +26,7 @@ Plateforme web de gestion de l'association musique **Mecazic** de l'ISAE-Supmeca
 - Setlist montée depuis le répertoire du groupe (cases à cocher dans l'ordre, total face à la durée du passage) et jouée en mode scène
 - Ordre de la setlist au glisser-déposer (souris, tactile, clavier) ; état de préparation par passage (« 2 à travailler ») ; setlist copiable (WhatsApp) et imprimable
 - Page de chaque groupe : ses prochains concerts, avec lien direct (`/concerts?c=<id>`) ; le bouton retour du navigateur revient à la liste
+- « Ajouter à mon agenda » (fichier .ics : Google Agenda, Apple Calendrier, Outlook, avec ton heure de passage) et « Copier le programme » du concert entier
 - Timeline visuelle et compteurs automatiques (groupes, chansons, minutes totales)
 
 ### Comptes et rôles

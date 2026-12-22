@@ -261,7 +261,7 @@ function ConcertsView() {
                     profile={profile}
                 />
             ) : (
-                <>
+                <div className="animate-in fade-in slide-in-from-bottom-1 duration-300">
                     <div className="mb-6 flex flex-wrap items-center justify-between gap-3">
                         <h1 className="flex items-center gap-2.5 font-caps text-2xl font-extrabold uppercase tracking-normal text-cream">
                             <Mic2 className="h-6 w-6 text-signal" />
@@ -318,7 +318,7 @@ function ConcertsView() {
                             )}
                         </>
                     )}
-                </>
+                </div>
             )}
 
             {confirmUi}
