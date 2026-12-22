@@ -6,7 +6,9 @@
 // Saisie manuelle toujours possible (morceau rare, compo du groupe…).
 
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { AlertCircle, Search, Loader2, Music, Check, X, FileText, PenLine, CircleSlash } from 'lucide-react';
+import { AlertCircle, Search, Loader2, Music, Check, X, FileText, PenLine, CircleSlash, ListPlus } from 'lucide-react';
+import ImportSongList from '@/app/components/ImportSongList';
+import { sameSong } from '@/lib/songlist';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/app/components/ui/dialog';
 import { Input } from '@/app/components/ui/input';
 import { Button } from '@/app/components/ui/button';
@@ -15,9 +17,7 @@ import { youtubeId } from '@/lib/youtube';
 import { insertSong, useRepertoireV2, STATUSES } from '@/lib/repertoire';
 import { cn } from '@/lib/utils';
 
-const norm = (s) => (s || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, ' ').trim();
-
-export default function AddRepertoireSongModal({ groupId, existingSongs = [], onClose, onSaved }) {
+export default function AddRepertoireSongModal({ groupId, existingSongs = [], onClose, onSaved, onImported }) {
     const v2 = useRepertoireV2();
     const [query, setQuery] = useState('');
     const [results, setResults] = useState([]);
@@ -26,6 +26,8 @@ export default function AddRepertoireSongModal({ groupId, existingSongs = [], on
     const [active, setActive] = useState(0);
     const [picked, setPicked] = useState(null); // { title, artist, album, duration, cover }
     const [manual, setManual] = useState(false);
+    const [bulk, setBulk] = useState(false); // import d'une liste collée
+    const [busy, setBusy] = useState(false);
     const [title, setTitle] = useState('');
     const [artist, setArtist] = useState('');
     const [youtubeUrl, setYoutubeUrl] = useState('');
@@ -122,10 +124,8 @@ export default function AddRepertoireSongModal({ groupId, existingSongs = [], on
     };
 
     const duplicate = useMemo(() => {
-        const t = norm(title);
-        const a = norm(artist);
-        if (!t) return null;
-        return existingSongs.find((s) => norm(s.title) === t && (!a || norm(s.artist) === a)) || null;
+        if (!title.trim()) return null;
+        return existingSongs.find((s) => sameSong(s, { title, artist })) || null;
     }, [title, artist, existingSongs]);
 
     const handleSubmit = async (e) => {
@@ -172,14 +172,25 @@ export default function AddRepertoireSongModal({ groupId, existingSongs = [], on
     const showSearch = !picked && !manual;
 
     return (
-        <Dialog open onOpenChange={(o) => !o && onClose()}>
+        <Dialog open onOpenChange={(o) => !o && !busy && onClose()}>
             <DialogContent className="sm:max-w-lg">
                 <DialogHeader>
                     <DialogTitle className="font-display tracking-normal text-cream">
-                        Ajouter au répertoire
+                        {bulk ? 'Importer une liste' : 'Ajouter au répertoire'}
                     </DialogTitle>
                 </DialogHeader>
 
+                {bulk ? (
+                    <ImportSongList
+                        groupId={groupId}
+                        existingSongs={existingSongs}
+                        v2={v2}
+                        onBack={() => { setBulk(false); requestAnimationFrame(() => searchRef.current?.focus()); }}
+                        onCancel={onClose}
+                        onBusy={setBusy}
+                        onDone={(created) => (onImported ? onImported(created) : onSaved(null))}
+                    />
+                ) : (
                 <form onSubmit={handleSubmit} className="flex flex-col gap-4">
                     {/* 1. Recherche */}
                     {showSearch && (
@@ -240,10 +251,16 @@ export default function AddRepertoireSongModal({ groupId, existingSongs = [], on
                                 </p>
                             )}
 
-                            <button type="button" onClick={goManual} className="flex items-center gap-1.5 self-start px-1 text-xs font-medium text-muted-foreground transition-colors hover:text-cream">
-                                <PenLine className="h-3.5 w-3.5" />
-                                Saisir à la main (compo, morceau introuvable…)
-                            </button>
+                            <div className="flex flex-wrap gap-x-4 gap-y-1.5">
+                                <button type="button" onClick={goManual} className="flex items-center gap-1.5 px-1 text-xs font-medium text-muted-foreground transition-colors hover:text-cream">
+                                    <PenLine className="h-3.5 w-3.5" />
+                                    Saisir à la main (compo, morceau introuvable…)
+                                </button>
+                                <button type="button" onClick={() => setBulk(true)} className="flex items-center gap-1.5 px-1 text-xs font-medium text-muted-foreground transition-colors hover:text-cream">
+                                    <ListPlus className="h-3.5 w-3.5" />
+                                    Coller une liste de morceaux
+                                </button>
+                            </div>
                         </div>
                     )}
 
@@ -347,6 +364,7 @@ export default function AddRepertoireSongModal({ groupId, existingSongs = [], on
                         </Button>
                     </div>
                 </form>
+                )}
             </DialogContent>
         </Dialog>
     );

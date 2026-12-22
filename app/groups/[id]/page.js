@@ -629,6 +629,13 @@ export default function GroupPage() {
                             groupId={group.id}
                             existingSongs={repertoire}
                             onClose={() => setShowAddSong(false)}
+                            onImported={(created) => {
+                                setShowAddSong(false);
+                                if (!created.length) return;
+                                setRepertoire((list) => [...list, ...created]);
+                                setHighlightId(created[0].id);
+                                setTimeout(() => setHighlightId((h) => (h === created[0].id ? null : h)), 2600);
+                            }}
                             onSaved={(created) => {
                                 setShowAddSong(false);
                                 if (created) {

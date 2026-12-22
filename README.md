@@ -17,6 +17,7 @@ Plateforme web de gestion de l'association musique **Mecazic** de l'ISAE-Supmeca
 - Grille paroles + accords : ChordPro (`[Am]paroles`) ou copier-coller Ultimate Guitar converti tout seul, sections Couplet/Refrain, transposition (enregistrable pour le groupe), mode « paroles seules », défilement automatique calé sur la durée, ou sur la vidéo YouTube du morceau quand elle joue (suit pause et retours en arrière), diagrammes de doigtés guitare
 - Statut par morceau (à apprendre / en cours / prêt), tonalité, tempo (tap tempo), capo, notes du groupe ; recherche, filtres et tri du répertoire ; « Compléter les paroles » pour tous les morceaux qui n'en ont pas
 - Mode scène : plein écran pour jouer en répét, écran maintenu allumé, morceau suivant aux flèches (pédale tourne-page) ou en balayant sur téléphone, raccourcis clavier
+- Import d'une liste collée (note, message, tableur) : chaque ligne est cherchée (pochette, album, durée), on vérifie ou change la version proposée, les doublons sont écartés, puis tout est ajouté avec les paroles
 - Liens YouTube (mini-lecteur qui continue pendant la navigation), Songsterr et Ultimate Guitar
 
 ### Concerts
