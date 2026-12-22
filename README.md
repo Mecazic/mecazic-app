@@ -14,7 +14,7 @@ Plateforme web de gestion de l'association musique **Mecazic** de l'ISAE-Supmeca
 - Création de groupe (nom, style musical, couleur) avec adhésion multi-groupes
 - Page de groupe : membres, réservations à venir, répertoire musical
 - Ajout d'un morceau en tapant quelques lettres : pochette, album, durée et paroles récupérées automatiquement (iTunes Search + LRCLIB, lyrics.ovh en secours) ; « Autres paroles » pour choisir une autre version (live, traduction, homonyme) ou chercher librement
-- Grille paroles + accords : ChordPro (`[Am]paroles`) ou copier-coller Ultimate Guitar converti tout seul, sections Couplet/Refrain, transposition (enregistrable pour le groupe), mode « paroles seules », défilement automatique calé sur la durée, diagrammes de doigtés guitare
+- Grille paroles + accords : ChordPro (`[Am]paroles`) ou copier-coller Ultimate Guitar converti tout seul, sections Couplet/Refrain, transposition (enregistrable pour le groupe), mode « paroles seules », défilement automatique calé sur la durée, ou sur la vidéo YouTube du morceau quand elle joue (suit pause et retours en arrière), diagrammes de doigtés guitare
 - Statut par morceau (à apprendre / en cours / prêt), tonalité, tempo (tap tempo), capo, notes du groupe ; recherche, filtres et tri du répertoire ; « Compléter les paroles » pour tous les morceaux qui n'en ont pas
 - Mode scène : plein écran pour jouer en répét, écran maintenu allumé, morceau suivant aux flèches (pédale tourne-page) ou en balayant sur téléphone, raccourcis clavier
 - Liens YouTube (mini-lecteur qui continue pendant la navigation), Songsterr et Ultimate Guitar

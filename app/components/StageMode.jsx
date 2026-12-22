@@ -254,6 +254,7 @@ export default function StageMode({ songs, index, onIndexChange, onClose, transp
                 {song.lyrics?.trim() ? (
                     <ChordSheet
                         stage
+                        videoId={vid || ''}
                         source={song.lyrics}
                         songKey={song.song_key}
                         capo={song.capo}

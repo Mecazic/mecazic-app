@@ -32,7 +32,7 @@ function fmt(s) {
 }
 
 export default function MiniPlayer() {
-    const { current, isPlaying, close, setIsPlaying } = usePlayer();
+    const { current, isPlaying, close, setIsPlaying, apiRef } = usePlayer();
     const frameRef = useRef(null);
     const playerRef = useRef(null);
     const [time, setTime] = useState(0);
@@ -51,6 +51,8 @@ export default function MiniPlayer() {
                     playerVars: { autoplay: 1, controls: 0, modestbranding: 1, rel: 0, playsinline: 1 },
                     events: {
                         onReady: (e) => {
+                            const p = e.target;
+                            apiRef.current = { time: () => p.getCurrentTime?.() || 0, duration: () => p.getDuration?.() || 0 };
                             e.target.setVolume(volume);
                             e.target.playVideo();
                             setDuration(e.target.getDuration() || 0);
@@ -97,6 +99,7 @@ export default function MiniPlayer() {
     const stop = () => {
         try { playerRef.current?.destroy?.(); } catch { /* noop */ }
         playerRef.current = null;
+        apiRef.current = null;
         close();
     };
 

@@ -13,7 +13,8 @@
 // - `stage` : mode scène plein écran (gros texte, barre en bas, raccourcis)
 
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Minus, Plus, RotateCcw, Play, Pause, Save, Check, Loader2, Grid3x3, Printer } from 'lucide-react';
+import { Minus, Plus, RotateCcw, Play, Pause, Save, Check, Loader2, Grid3x3, Printer, AudioLines } from 'lucide-react';
+import { usePlayerOptional } from '@/app/contexts/PlayerContext';
 import PrintPortal from '@/app/components/PrintPortal';
 import ChordDiagram from '@/app/components/ChordDiagram';
 import { cn } from '@/lib/utils';
@@ -62,6 +63,7 @@ export default function ChordSheet({
     onSaveTranspose,
     saveLabel = 'Pour le groupe',
     stage = false,
+    videoId = '', // vidéo YouTube du morceau : si c'est elle qui joue, le défilement peut la suivre
     compact = false,
     fill = false,
     className,
@@ -86,6 +88,13 @@ export default function ChordSheet({
     const [rateIdx, setRateIdx] = useState(2);
     const [savingKey, setSavingKey] = useState('idle'); // idle | saving | saved
     const scrollRef = useRef(null);
+
+    // Défilement calé sur la musique : la vidéo du morceau joue dans le mini-lecteur
+    const player = usePlayerOptional();
+    const musicMatch = Boolean(videoId && player?.current?.videoId === videoId);
+    const [followPref, setFollowPref] = useLocalState('sheet:followMusic', true);
+    const followMusic = musicMatch && followPref;
+    const apiRef = player?.apiRef;
 
     const size = SIZES[Math.min(SIZES.length - 1, Math.max(0, sizeIdx))];
     const rate = RATES[rateIdx];
@@ -116,6 +125,35 @@ export default function ChordSheet({
         if (!el) return undefined;
         const max = el.scrollHeight - el.clientHeight;
         if (max <= 2) { setScrolling(false); return undefined; }
+        const stop = () => setScrolling(false);
+        if (followMusic) {
+            // la partie « en cours » (proportion jouée du morceau) se place vers le
+            // tiers haut de la zone ; mouvement lissé, immobile quand la vidéo est en pause
+            let pos = el.scrollTop;
+            let last = performance.now();
+            let raf = 0;
+            const tick = (now) => {
+                const dt = Math.min(0.1, (now - last) / 1000);
+                last = now;
+                const api = apiRef?.current;
+                const d = api?.duration() || duration || 0;
+                if (d) {
+                    const p = Math.min(1, (api?.time() || 0) / d);
+                    const target = Math.max(0, Math.min(el.scrollHeight - el.clientHeight, p * el.scrollHeight - el.clientHeight * 0.35));
+                    pos += (target - pos) * Math.min(1, dt * 2.5);
+                    el.scrollTop = pos;
+                }
+                raf = requestAnimationFrame(tick);
+            };
+            raf = requestAnimationFrame(tick);
+            el.addEventListener('wheel', stop, { passive: true });
+            el.addEventListener('touchstart', stop, { passive: true });
+            return () => {
+                cancelAnimationFrame(raf);
+                el.removeEventListener('wheel', stop);
+                el.removeEventListener('touchstart', stop);
+            };
+        }
         // vitesse ×1 : toute la grille défile en ~85 % de la durée du morceau
         const base = duration ? Math.max(2, max / (duration * 0.85)) : 24 + size; // px/s
         let pos = el.scrollTop;
@@ -131,7 +169,6 @@ export default function ChordSheet({
         };
         raf = requestAnimationFrame(tick);
         // l'utilisateur reprend la main → on s'arrête
-        const stop = () => setScrolling(false);
         el.addEventListener('wheel', stop, { passive: true });
         el.addEventListener('touchstart', stop, { passive: true });
         return () => {
@@ -139,7 +176,7 @@ export default function ChordSheet({
             el.removeEventListener('wheel', stop);
             el.removeEventListener('touchstart', stop);
         };
-    }, [scrolling, rate, duration, size]);
+    }, [scrolling, rate, duration, size, followMusic, apiRef]);
 
     const toggleScroll = () => {
         const el = scrollRef.current;
@@ -261,17 +298,34 @@ export default function ChordSheet({
 
             {/* sur téléphone en mode scène, le défilement passe en tête (la barre défile horizontalement) */}
             <Pill className={cn(scrolling && 'border-signal/40', stage && 'max-sm:order-first')}>
-                <IconBtn label={scrolling ? 'Arrêter le défilement' : 'Défilement automatique'} onClick={toggleScroll} active={scrolling}>
+                <IconBtn
+                    label={scrolling ? 'Arrêter le défilement' : followMusic ? 'Défiler au rythme de la vidéo' : 'Défilement automatique'}
+                    onClick={toggleScroll}
+                    active={scrolling}
+                >
                     {scrolling ? <Pause className="h-3.5 w-3.5" /> : <Play className="h-3.5 w-3.5" />}
-                    <span className="ml-1 hidden text-[11px] font-semibold sm:inline">Défiler</span>
+                    <span className="ml-1 hidden text-[11px] font-semibold sm:inline">{followMusic ? 'Suivre' : 'Défiler'}</span>
                 </IconBtn>
-                <IconBtn label="Ralentir" onClick={() => setRateIdx((i) => Math.max(0, i - 1))} disabled={rateIdx <= 0}>
-                    <Minus className="h-3 w-3" />
-                </IconBtn>
-                <span className="min-w-[34px] text-center font-mono text-[11px] text-muted-foreground">×{rate}</span>
-                <IconBtn label="Accélérer" onClick={() => setRateIdx((i) => Math.min(RATES.length - 1, i + 1))} disabled={rateIdx >= RATES.length - 1}>
-                    <Plus className="h-3 w-3" />
-                </IconBtn>
+                {musicMatch && (
+                    <IconBtn
+                        label={followPref ? 'Calé sur la vidéo — cliquer pour une vitesse fixe' : 'Caler le défilement sur la vidéo qui joue'}
+                        onClick={() => setFollowPref((f) => !f)}
+                        active={followPref}
+                    >
+                        <AudioLines className="h-3.5 w-3.5" />
+                    </IconBtn>
+                )}
+                {!followMusic && (
+                    <>
+                        <IconBtn label="Ralentir" onClick={() => setRateIdx((i) => Math.max(0, i - 1))} disabled={rateIdx <= 0}>
+                            <Minus className="h-3 w-3" />
+                        </IconBtn>
+                        <span className="min-w-[34px] text-center font-mono text-[11px] text-muted-foreground">×{rate}</span>
+                        <IconBtn label="Accélérer" onClick={() => setRateIdx((i) => Math.min(RATES.length - 1, i + 1))} disabled={rateIdx >= RATES.length - 1}>
+                            <Plus className="h-3 w-3" />
+                        </IconBtn>
+                    </>
+                )}
             </Pill>
 
             <Pill className={cn(metro.running && 'border-signal/40')}>

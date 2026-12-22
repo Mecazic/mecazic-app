@@ -409,6 +409,7 @@ export default function SongDetailsModal({
                             <div className="flex min-h-0 flex-1 flex-col gap-3">
                                 <ChordSheet
                                     fill
+                                    videoId={vid || ''}
                                     source={song.lyrics}
                                     songKey={song.song_key}
                                     capo={song.capo}
