@@ -10,7 +10,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
     Trash2, Pencil, ExternalLink, Music, Maximize2, Play, Download, Loader2,
-    Guitar, FileText, Info, Headphones, Check, AlertCircle, Clock, Gauge, KeyRound, StickyNote, RefreshCw, ListMusic,
+    Guitar, FileText, Info, Headphones, Check, AlertCircle, Clock, Gauge, KeyRound, StickyNote, RefreshCw, ListMusic, Link2,
 } from 'lucide-react';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/app/components/ui/dialog';
 import { Button } from '@/app/components/ui/button';
@@ -93,6 +93,25 @@ export default function SongDetailsModal({
     useEffect(() => { setSong(initialSong); }, [initialSong]);
     // la fenêtre s'ouvre d'abord (animation fluide), la grille suit juste après
     const sheetReady = useAfterPaint();
+
+    // Lien direct vers cette fiche (à envoyer au groupe) : partage du téléphone
+    // sur écran tactile, sinon copié
+    const [linkCopied, setLinkCopied] = useState(false);
+    const shareLink = async () => {
+        const url = `${window.location.origin}/groups/${song.group_id}?song=${song.id}`;
+        const label = [song.title, song.artist].filter(Boolean).join(' — ');
+        if (navigator.share && window.matchMedia?.('(pointer: coarse)').matches) {
+            try { await navigator.share({ title: label, url }); } catch { /* partage annulé */ }
+            return;
+        }
+        try {
+            await navigator.clipboard.writeText(url);
+            setLinkCopied(true);
+            setTimeout(() => setLinkCopied(false), 2000);
+        } catch {
+            await notice({ title: 'Copie impossible', description: `Le navigateur a refusé l'accès au presse-papiers. Lien : ${url}` });
+        }
+    };
 
     // Tonalité déduite de la grille, proposée quand aucune n'est saisie
     // ({key:} de la grille, ou déduite des accords en tenant compte du capo : capo 2 + Em → F#m)
@@ -324,6 +343,17 @@ export default function SongDetailsModal({
                                 <Button size="sm" variant="outline" onClick={() => play({ videoId: vid, title: song.title, artist: song.artist })}>
                                     <Play className="h-3.5 w-3.5" />
                                     {current?.videoId === vid ? 'En lecture' : 'Écouter'}
+                                </Button>
+                            )}
+                            {song.group_id && (
+                                <Button
+                                    size="icon-sm"
+                                    variant="outline"
+                                    onClick={shareLink}
+                                    aria-label={linkCopied ? 'Lien copié' : 'Copier le lien de cette fiche'}
+                                    title="Lien direct vers cette fiche, à envoyer au groupe"
+                                >
+                                    {linkCopied ? <Check className="h-3.5 w-3.5 text-chart-3 animate-in zoom-in-50 duration-200" /> : <Link2 className="h-3.5 w-3.5" />}
                                 </Button>
                             )}
                             </div>

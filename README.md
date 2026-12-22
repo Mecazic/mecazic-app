@@ -27,6 +27,7 @@ Plateforme web de gestion de l'association musique **Mecazic** de l'ISAE-Supmeca
 - Mode scène : plein écran pour jouer en répét, écran maintenu allumé, morceau suivant aux flèches ou en balayant sur téléphone, pédale tourne-page en mode flèches ou pages (Page ↓ : un écran plus loin, puis le morceau suivant au bout de la grille), raccourcis clavier
 - Import d'une liste collée (note, message, tableur, playlist YouTube : « (Official Video) », « (Clip officiel) », « [4K] », « feat. … » sont retirés avant de chercher) : chaque ligne est cherchée (pochette, album, durée), on vérifie ou change la version proposée, les doublons sont écartés, puis tout est ajouté avec les paroles
 - Liens YouTube (mini-lecteur qui continue pendant la navigation), Songsterr et Ultimate Guitar
+- Lien direct vers la fiche d'un morceau (bouton à côté de « Mode scène ») : copié, ou partage du téléphone sur écran tactile ; ouvert, il affiche la fiche dans la page du groupe
 
 ### Concerts
 - Planification des événements (galas, afterworks, concerts)
