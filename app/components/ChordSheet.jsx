@@ -18,6 +18,7 @@ import ChordDiagram from '@/app/components/ChordDiagram';
 import { cn } from '@/lib/utils';
 import { parseSheet, transposeChord, preferFlats, wordsOf, isChord } from '@/lib/chords';
 import { useLocalState } from '@/lib/repertoire';
+import { useMetronome } from '@/lib/metronome';
 
 const SIZES = [13, 15, 17, 20, 24, 28, 34, 40];
 const RATES = [0.5, 0.75, 1, 1.25, 1.5, 2, 2.5];
@@ -53,6 +54,7 @@ export default function ChordSheet({
     songKey = '',
     capo = 0,
     duration = null,
+    bpm = null,
     transpose = 0,
     onSaveTranspose,
     saveLabel = 'Pour le groupe',
@@ -62,6 +64,11 @@ export default function ChordSheet({
     className,
 }) {
     const sheet = useMemo(() => parseSheet(source), [source]);
+
+    // métronome : tempo du morceau (100 par défaut), ajustable pour travailler plus lentement
+    const [tempo, setTempo] = useState(bpm || 100);
+    useEffect(() => { setTempo(bpm || 100); }, [bpm]);
+    const metro = useMetronome(tempo);
     const [steps, setSteps] = useState(transpose || 0);
     useEffect(() => { setSteps(transpose || 0); }, [transpose]);
 
@@ -133,6 +140,7 @@ export default function ChordSheet({
             else if (e.key === '+' || e.key === '=') setSizeIdx((i) => Math.min(SIZES.length - 1, i + 1));
             else if (e.key === '-' || e.key === '_') setSizeIdx((i) => Math.max(0, i - 1));
             else if (e.key.toLowerCase() === 't') setSteps((s) => (s >= 11 ? 0 : s + 1));
+            else if (e.key.toLowerCase() === 'm') metro.toggle();
         };
         window.addEventListener('keydown', onKey);
         return () => window.removeEventListener('keydown', onKey);
@@ -246,6 +254,41 @@ export default function ChordSheet({
                 <IconBtn label="Accélérer" onClick={() => setRateIdx((i) => Math.min(RATES.length - 1, i + 1))} disabled={rateIdx >= RATES.length - 1}>
                     <Plus className="h-3 w-3" />
                 </IconBtn>
+            </Pill>
+
+            <Pill className={cn(metro.running && 'border-signal/40')}>
+                <IconBtn
+                    label={metro.running ? 'Arrêter le métronome' : `Métronome (${tempo} BPM)${bpm ? '' : ' — tempo non renseigné, 100 par défaut'}`}
+                    onClick={metro.toggle}
+                    active={metro.running}
+                >
+                    <span className="flex items-center gap-1.5">
+                        {/* 4 points : le premier temps est accentué */}
+                        <span className="flex items-center gap-0.5" aria-hidden="true">
+                            {[0, 1, 2, 3].map((i) => (
+                                <span
+                                    key={i}
+                                    className={cn(
+                                        'h-1.5 w-1.5 rounded-full transition-[background-color,transform] duration-75',
+                                        metro.beat === i ? (i === 0 ? 'scale-125 bg-signal' : 'bg-cream') : 'bg-white/20'
+                                    )}
+                                />
+                            ))}
+                        </span>
+                        <span className={cn('font-mono text-[11px] font-semibold', !bpm && !metro.running && 'opacity-60')}>{tempo}</span>
+                    </span>
+                </IconBtn>
+                <IconBtn label="Tempo −4" onClick={() => setTempo((t) => Math.max(30, t - 4))} disabled={tempo <= 30}>
+                    <Minus className="h-3 w-3" />
+                </IconBtn>
+                <IconBtn label="Tempo +4" onClick={() => setTempo((t) => Math.min(300, t + 4))} disabled={tempo >= 300}>
+                    <Plus className="h-3 w-3" />
+                </IconBtn>
+                {bpm && tempo !== bpm ? (
+                    <IconBtn label={`Revenir au tempo du morceau (${bpm})`} onClick={() => setTempo(bpm)}>
+                        <span className="font-mono text-[10px]">{Math.round((tempo / bpm) * 100)}%</span>
+                    </IconBtn>
+                ) : null}
             </Pill>
 
             {capoValue > 0 && (

@@ -187,6 +187,7 @@ export default function StageMode({ songs, index, onIndexChange, onClose, transp
                         ['← / →', 'Morceau précédent / suivant'],
                         ['+ / −', 'Taille du texte'],
                         ['T', 'Transposer d\'un demi-ton'],
+                        ['M', 'Métronome'],
                         ['Échap', 'Quitter'],
                     ].map(([k, v]) => (
                         <div key={k} className="flex items-center justify-between py-1 text-muted-foreground">
@@ -225,6 +226,7 @@ export default function StageMode({ songs, index, onIndexChange, onClose, transp
                         songKey={song.song_key}
                         capo={song.capo}
                         duration={song.duration_seconds}
+                        bpm={song.bpm}
                         transpose={transposeFor ? transposeFor(song) : song.transpose || 0}
                         onSaveTranspose={onSaveTranspose ? (steps) => onSaveTranspose(song, steps) : undefined}
                         saveLabel={saveLabel}

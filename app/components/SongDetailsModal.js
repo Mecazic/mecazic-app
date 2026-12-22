@@ -362,6 +362,7 @@ export default function SongDetailsModal({
                                     songKey={song.song_key}
                                     capo={song.capo}
                                     duration={song.duration_seconds}
+                                    bpm={song.bpm}
                                     transpose={transpose}
                                     onSaveTranspose={onSaveTranspose ? async (steps) => {
                                         await onSaveTranspose(song, steps);
