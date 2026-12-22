@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useEffect, useCallback, useRef, Suspense } from 'react';
+import { useState, useEffect, useCallback, useMemo, useRef, Suspense } from 'react';
 import { useParams, useRouter, useSearchParams } from 'next/navigation';
 import Link from 'next/link';
 import { supabase } from '@/lib/supabase';
@@ -17,6 +17,7 @@ import StageMode from '@/app/components/StageMode';
 import { cn } from '@/lib/utils';
 import {
     Music, Users, CalendarDays, Pencil, ArrowLeft, Loader2, AlertTriangle, Mic2, ChevronRight, CalendarPlus, WifiOff, RotateCw,
+    Copy, Check, Maximize2,
 } from 'lucide-react';
 import { reservationsIcs, downloadIcs } from '@/lib/ics';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/app/components/ui/dialog';
@@ -27,7 +28,7 @@ import { SafeImg } from '@/app/components/ui/safe-img';
 import { usePlayer } from '@/app/contexts/PlayerContext';
 import { useConfirm } from '@/app/components/ui/confirm-dialog';
 import { useRepertoireV2, updateSong, deleteSong, readLocal, writeLocal, statusOf } from '@/lib/repertoire';
-import { readiness } from '@/lib/setlist';
+import { readiness, rehearsalPlan, rehearsalText, rehearsalSectionLabel } from '@/lib/setlist';
 import { formatDuration } from '@/lib/music';
 import { localDay } from '@/lib/when';
 import { collapseOut } from '@/lib/motion';
@@ -170,7 +171,7 @@ function GroupView() {
                 supabase.from('reservations').select('*').eq('group_id', id).gte('date', today).order('date').order('start_time').limit(10),
                 supabase.from('group_repertoire').select('*').eq('group_id', id).order('title'),
                 supabase.from('concert_sets')
-                    .select('id, start_time, duration_minutes, concerts(id, name, date, location), set_songs(id, title, duration_seconds)')
+                    .select('id, start_time, duration_minutes, concerts(id, name, date, location), set_songs(id, title, duration_seconds, song_order)')
                     .eq('group_id', id),
             ]);
 
@@ -213,6 +214,15 @@ function GroupView() {
     }, [user, fetchAll]);
     // retour sur l'onglet, téléphone rallumé, ou toutes les 2 min en répét'
     useRefreshOnReturn(() => fetchAll({ quiet: true }), { enabled: Boolean(user) && !loading && !notFound });
+
+    // Prochaine répét' : quoi travailler (morceaux pas prêts des prochains
+    // concerts, puis en cours, puis à apprendre)
+    const nextRehearsal = reservations[0] || null;
+    const plan = useMemo(
+        () => (v2 && nextRehearsal ? rehearsalPlan({ date: nextRehearsal.date, gigs, repertoire }) : null),
+        [v2, nextRehearsal, gigs, repertoire]
+    );
+    const [planCopied, setPlanCopied] = useState(false);
 
     if (authLoading) {
         return (
@@ -360,6 +370,23 @@ function GroupView() {
         const [h, m] = startTime.split(':').map(Number);
         const total = h * 60 + m + duration;
         return `${String(Math.floor(total / 60)).padStart(2, '0')}:${String(total % 60).padStart(2, '0')}`;
+    };
+
+    const copyPlan = async () => {
+        const r = nextRehearsal;
+        const text = rehearsalText({
+            groupName: group.name,
+            rehearsal: { ...r, end: getEndTime(r.start_time, r.duration) },
+            plan,
+            url: `${window.location.origin}/groups/${id}`,
+        });
+        try {
+            await navigator.clipboard.writeText(text);
+            setPlanCopied(true);
+            setTimeout(() => setPlanCopied(false), 2200);
+        } catch {
+            await notice({ title: 'Copie impossible', description: 'Le navigateur a refusé l\'accès au presse-papiers.' });
+        }
     };
 
     const dayNames = ['Dim', 'Lun', 'Mar', 'Mer', 'Jeu', 'Ven', 'Sam'];
@@ -579,10 +606,11 @@ function GroupView() {
                                 </div>
                                 {reservations.length > 0 ? (
                                     <div className="flex flex-col gap-2">
-                                        {reservations.map(r => {
+                                        {reservations.map((r, i) => {
                                             const d = new Date(r.date + 'T00:00:00');
-                                            return (
-                                                <div key={r.id} className="flex items-center gap-3 rounded-md border border-border bg-panel px-3 py-2.5">
+                                            const withPlan = i === 0 && plan?.songs.length > 0;
+                                            const row = (
+                                                <div key={r.id} className={cn('flex items-center gap-3 rounded-md border border-border bg-panel px-3 py-2.5', withPlan && 'rounded-b-none border-b-0')}>
                                                     <span
                                                         className="flex h-12 w-12 shrink-0 flex-col items-center justify-center rounded-md border bg-card"
                                                         style={{ borderColor: group.color + '50' }}
@@ -596,6 +624,70 @@ function GroupView() {
                                                             {dayNames[d.getDay()]} · {r.start_time.slice(0, 5)} → {getEndTime(r.start_time, r.duration)}
                                                         </span>
                                                     </span>
+                                                </div>
+                                            );
+                                            if (!withPlan) return row;
+                                            return (
+                                                <div key={r.id}>
+                                                    {row}
+                                                    <div className="rounded-b-md border border-border border-t-white/[0.06] bg-panel/60 px-3 pb-3 pt-2.5 animate-in fade-in duration-300">
+                                                        <div className="mb-2 flex items-center justify-between gap-2">
+                                                            <span className={cn(labelClass, 'whitespace-nowrap')}>
+                                                                À travailler · {plan.songs.length + plan.more}
+                                                            </span>
+                                                            <span className="-mr-1.5 flex shrink-0 items-center">
+                                                                <Button
+                                                                    size="sm"
+                                                                    variant="ghost"
+                                                                    className="h-7 px-1.5 text-xs"
+                                                                    onClick={() => openStage(plan.songs, 0)}
+                                                                    title="Enchaîner ces morceaux en mode scène, dans cet ordre"
+                                                                >
+                                                                    <Maximize2 className="h-3.5 w-3.5" />
+                                                                    Séance
+                                                                </Button>
+                                                                <Button
+                                                                    size="sm"
+                                                                    variant="ghost"
+                                                                    className="h-7 px-1.5 text-xs"
+                                                                    onClick={copyPlan}
+                                                                    title="La répét' et ce qu'il y a à travailler, en texte à coller dans le groupe"
+                                                                >
+                                                                    {planCopied ? <Check className="h-3.5 w-3.5 text-chart-3" /> : <Copy className="h-3.5 w-3.5" />}
+                                                                    {planCopied ? 'Copié' : 'Copier'}
+                                                                </Button>
+                                                            </span>
+                                                        </div>
+                                                        <div className="flex flex-col gap-2.5">
+                                                            {plan.sections.map((s) => (
+                                                                <div key={s.kind + (s.concert?.id || '')}>
+                                                                    <span className="mb-1.5 block text-xs text-muted-foreground">{rehearsalSectionLabel(s)}</span>
+                                                                    <div className="flex flex-wrap gap-1.5">
+                                                                        {s.songs.map((song) => {
+                                                                            const st = statusOf(song.status);
+                                                                            return (
+                                                                                <button
+                                                                                    key={song.id}
+                                                                                    type="button"
+                                                                                    onClick={() => setSelectedSong(song)}
+                                                                                    aria-label={`${song.title} (${st.short}) : ouvrir la fiche`}
+                                                                                    className="inline-flex max-w-full items-center gap-1.5 rounded-full border border-white/10 bg-white/[0.04] px-2.5 py-1 text-xs text-cream transition-[background-color,border-color,transform] duration-150 hover:border-white/25 hover:bg-white/[0.08] active:scale-[0.97] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
+                                                                                >
+                                                                                    <span className="h-1.5 w-1.5 shrink-0 rounded-full" style={{ background: st.color }} aria-hidden="true" />
+                                                                                    <span className="truncate">{song.title}</span>
+                                                                                </button>
+                                                                            );
+                                                                        })}
+                                                                    </div>
+                                                                </div>
+                                                            ))}
+                                                            {plan.more > 0 && (
+                                                                <span className="text-xs text-muted-foreground">
+                                                                    + {plan.more} autre{plan.more > 1 ? 's' : ''} dans le répertoire
+                                                                </span>
+                                                            )}
+                                                        </div>
+                                                    </div>
                                                 </div>
                                             );
                                         })}
