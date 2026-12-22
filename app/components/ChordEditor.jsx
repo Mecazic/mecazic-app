@@ -5,11 +5,13 @@
 //   automatiquement en accords « en ligne » ([Am]paroles)
 // - boutons pour insérer les sections (Couplet, Refrain…)
 // - récupération des paroles en un clic
+// - palette d'accords : on clique dans les paroles, puis sur « Am » → [Am]
+//   inséré au curseur (accords déjà utilisés + accords de la tonalité)
 
-import { useRef, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import { Wand2, Download, Loader2, HelpCircle, Check } from 'lucide-react';
 import ChordSheet from '@/app/components/ChordSheet';
-import { looksLikeChordsOverLyrics, chordsOverLyricsToChordPro } from '@/lib/chords';
+import { looksLikeChordsOverLyrics, chordsOverLyricsToChordPro, parseSheet, guessKey, keyChords, isChord, sectionLabel } from '@/lib/chords';
 import { cn } from '@/lib/utils';
 
 const SECTIONS = ['Intro', 'Couplet', 'Pré-refrain', 'Refrain', 'Pont', 'Solo', 'Outro'];
@@ -20,6 +22,58 @@ export default function ChordEditor({ value, onChange, onFetchLyrics, songKey, c
     const [fetching, setFetching] = useState(false);
     const [showHelp, setShowHelp] = useState(false);
     const canConvert = looksLikeChordsOverLyrics(value);
+
+    // ---- palette : accords de la grille (dans l'ordre), puis ceux de la tonalité
+    const caret = useRef(null); // dernière position du curseur dans le texte
+    const [custom, setCustom] = useState('');
+    const palette = useMemo(() => {
+        const sheet = parseSheet(value || '');
+        const used = [...new Set(sheet.chords.filter((c) => !/^N\.?C\.?$/.test(c)))];
+        // même tonalité de référence que la fiche : saisie, {key:}, déduite, sinon 1er accord
+        const key = [songKey, sheet.meta.key].find((k) => k && isChord(k)) || guessKey(sheet)?.key || used[0] || '';
+        // rien pour se repérer : les accords ouverts les plus joués
+        const base = key ? keyChords(key) : ['C', 'G', 'D', 'A', 'E', 'Am', 'Em', 'Dm', 'F'];
+        const fromKey = base.filter((c) => !used.includes(c));
+        return { used: used.slice(0, 16), fromKey, key };
+    }, [value, songKey]);
+
+    const rememberCaret = (e) => { caret.current = e.currentTarget.selectionStart; };
+    const insertChord = (chord) => {
+        const el = ref.current;
+        if (!el) return;
+        let pos = Math.min(caret.current ?? value.length, value.length);
+        let token = `[${chord}]`;
+        const lineStart = value.lastIndexOf('\n', pos - 1) + 1;
+        const lineEndRaw = value.indexOf('\n', pos);
+        const lineEnd = lineEndRaw === -1 ? value.length : lineEndRaw;
+        const line = value.slice(lineStart, lineEnd);
+        if (sectionLabel(line) || /^\s*\{.*\}\s*$/.test(line)) {
+            // ligne de section ([Refrain]) ou directive : l'accord ouvre la ligne suivante
+            if (lineEndRaw === -1) { pos = value.length; token = `\n${token}`; } else pos = lineEnd + 1;
+        } else {
+            // curseur à l'intérieur d'un [accord] : on insère juste après
+            const open = value.lastIndexOf('[', pos - 1);
+            const close = value.lastIndexOf(']', pos - 1);
+            const nextClose = value.indexOf(']', pos);
+            if (open >= lineStart && open > close && nextClose !== -1 && nextClose < lineEnd) pos = nextClose + 1;
+        }
+        el.focus({ preventScroll: true });
+        el.setSelectionRange(pos, pos);
+        // insertText garde l'annulation (Ctrl+Z) du navigateur ; sinon, repli
+        const ok = typeof document.execCommand === 'function' && document.execCommand('insertText', false, token);
+        if (!ok) {
+            onChange(value.slice(0, pos) + token + value.slice(pos));
+            requestAnimationFrame(() => el.setSelectionRange(pos + token.length, pos + token.length));
+        }
+        caret.current = pos + token.length;
+    };
+    const addCustom = () => {
+        const c = custom.trim();
+        if (!c) return;
+        if (!isChord(c)) { flash(`« ${c} » n'est pas un accord reconnu (ex. Am, F#m7, G/B).`); return; }
+        insertChord(c);
+        setCustom('');
+    };
 
     const flash = (msg) => {
         setNotice(msg);
@@ -115,6 +169,38 @@ export default function ChordEditor({ value, onChange, onFetchLyrics, songKey, c
                 </div>
             </div>
 
+            {/* Palette : mousedown annulé → le texte garde le focus et le curseur */}
+            <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label="Insérer un accord au curseur">
+                <span className="mr-1 text-[10px] font-semibold uppercase tracking-wider text-muted-foreground" title="Clique dans les paroles, puis sur un accord : il est posé à cet endroit">
+                    Accords
+                </span>
+                {palette.used.map((c) => (
+                    <button key={`u-${c}`} type="button" className={cn(chip, 'font-mono text-signal hover:text-signal')} onMouseDown={(e) => e.preventDefault()} onClick={() => insertChord(c)} aria-label={`Insérer ${c}`}>
+                        {c}
+                    </button>
+                ))}
+                {palette.fromKey.length > 0 && (
+                    <>
+                        {palette.used.length > 0 && <span className="mx-0.5 h-4 w-px bg-white/10" aria-hidden="true" />}
+                        {palette.fromKey.map((c) => (
+                            <button key={`k-${c}`} type="button" className={cn(chip, 'font-mono')} onMouseDown={(e) => e.preventDefault()} onClick={() => insertChord(c)} aria-label={`Insérer ${c}`} title={palette.key ? `Accord de la tonalité (${palette.key})` : 'Accord courant'}>
+                                {c}
+                            </button>
+                        ))}
+                    </>
+                )}
+                <input
+                    value={custom}
+                    onChange={(e) => setCustom(e.target.value)}
+                    onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); addCustom(); } }}
+                    placeholder="Autre…"
+                    aria-label="Autre accord à insérer (Entrée)"
+                    spellCheck={false}
+                    autoCapitalize="off"
+                    className="h-7 w-20 rounded-md border border-white/10 bg-white/[0.04] px-2 font-mono text-[11px] text-cream outline-none placeholder:font-sans placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/40"
+                />
+            </div>
+
             {showHelp && (
                 <div className="grid gap-3 rounded-xl border border-white/10 bg-black/25 p-4 text-xs leading-relaxed text-muted-foreground animate-in fade-in slide-in-from-top-1 duration-200 sm:grid-cols-2">
                     <div>
@@ -123,7 +209,7 @@ export default function ChordEditor({ value, onChange, onFetchLyrics, songKey, c
                     </div>
                     <div>
                         <div className="mb-1 font-semibold text-cream">À la main</div>
-                        Accord entre crochets juste avant la syllabe :{' '}
+                        Clique dans les paroles juste avant la syllabe, puis sur un accord de la palette. Ou tape-le entre crochets :{' '}
                         <code className="rounded bg-white/[0.06] px-1 font-mono text-cream"><span className="text-signal">[Am]</span>Zom<span className="text-signal">[C]</span>bie</code>.
                         Une section : <code className="rounded bg-white/[0.06] px-1 font-mono text-cream">[Refrain]</code> seul sur sa ligne.
                     </div>
@@ -135,6 +221,7 @@ export default function ChordEditor({ value, onChange, onFetchLyrics, songKey, c
                     ref={ref}
                     value={value}
                     onChange={(e) => onChange(e.target.value)}
+                    onSelect={rememberCaret}
                     onPaste={onPaste}
                     spellCheck={false}
                     rows={18}

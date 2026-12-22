@@ -27,6 +27,7 @@ Plateforme web de gestion de l'association musique **Mecazic** de l'ISAE-Supmeca
 - Programme des passages par groupe : horaire, durée, ordre de passage
 - Setlist détaillée par passage : chansons, durées, répartition des rôles (« qui joue quoi »)
 - Setlist montée depuis le répertoire du groupe (cases à cocher dans l'ordre, total face à la durée du passage) et jouée en mode scène
+- Éditeur de grille : palette d'accords (ceux de la grille + ceux de la tonalité, ou un accord tapé) ; on clique dans les paroles puis sur l'accord, il est posé au curseur (Ctrl+Z pour annuler)
 - Tonalité déduite des accords quand elle n'est pas saisie (un clic pour l'enregistrer)
 - Capodastre : jouer la grille avec un capo (les accords et diagrammes deviennent les formes à jouer) et suggestion du capo aux formes les plus faciles (Bb Eb F Gm → « Capo 3 ? » : G C D Em)
 - Ordre de la setlist au glisser-déposer (souris, tactile, clavier) ; état de préparation par passage (« 2 à travailler ») ; setlist copiable (WhatsApp) et imprimable
