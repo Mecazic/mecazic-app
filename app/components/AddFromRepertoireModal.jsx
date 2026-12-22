@@ -5,15 +5,17 @@
 // passage, et tout est ajouté d'un coup dans l'ordre des clics.
 
 import { useMemo, useState } from 'react';
-import { Search, Check, Loader2, Music, AlertCircle } from 'lucide-react';
+import { Search, Check, Loader2, Music, AlertCircle, ListPlus } from 'lucide-react';
 import { supabase } from '@/lib/supabase';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/app/components/ui/dialog';
 import { Button } from '@/app/components/ui/button';
 import { formatDuration } from '@/lib/music';
 import { statusOf, useCover } from '@/lib/repertoire';
 import { cn } from '@/lib/utils';
+import { fillSet, songSeconds, DEFAULT_SONG_SECONDS } from '@/lib/setlist';
 
 const STATUS_ORDER = { ready: 0, learning: 1, to_learn: 2 };
+const collator = new Intl.Collator('fr', { sensitivity: 'base' });
 const norm = (s) => (s || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, ' ').trim();
 
 function Row({ song, order, already, accent, onToggle }) {
@@ -50,7 +52,11 @@ function Row({ song, order, already, accent, onToggle }) {
                         {already && <span className="shrink-0 text-signal">· déjà dans la setlist</span>}
                     </span>
                 </span>
-                <span className="shrink-0 font-mono text-xs text-muted-foreground">{formatDuration(song.duration_seconds)}</span>
+                {song.duration_seconds ? (
+                    <span className="shrink-0 font-mono text-xs text-muted-foreground">{formatDuration(song.duration_seconds)}</span>
+                ) : (
+                    <span className="shrink-0 font-mono text-xs text-muted-foreground/60" title="Durée inconnue : comptée 3 min">≈ {formatDuration(DEFAULT_SONG_SECONDS)}</span>
+                )}
             </button>
         </li>
     );
@@ -66,21 +72,33 @@ export default function AddFromRepertoireModal({
     const [error, setError] = useState('');
 
     const existingTitles = useMemo(() => new Set(existingSongs.map((s) => norm(s.title))), [existingSongs]);
+    // les « prêts » d'abord, puis par titre
+    const sorted = useMemo(() => [...repertoire].sort((a, b) => (STATUS_ORDER[a.status] ?? 3) - (STATUS_ORDER[b.status] ?? 3)
+        || collator.compare(a.title || '', b.title || '')), [repertoire]);
     const list = useMemo(() => {
         const q = norm(query);
-        return [...repertoire]
-            .filter((s) => !q || norm(`${s.title} ${s.artist}`).includes(q))
-            .sort((a, b) => (STATUS_ORDER[a.status] ?? 3) - (STATUS_ORDER[b.status] ?? 3)
-                || (a.title || '').localeCompare(b.title || '', 'fr', { sensitivity: 'base' }));
-    }, [repertoire, query]);
+        return q ? sorted.filter((s) => norm(`${s.title} ${s.artist}`).includes(q)) : sorted;
+    }, [sorted, query]);
 
     const toggle = (id) => setPicked((p) => (p.includes(id) ? p.filter((x) => x !== id) : [...p, id]));
 
     const current = existingSongs.reduce((t, s) => t + (s.duration_seconds || 0), 0);
-    const added = picked.reduce((t, id) => t + (repertoire.find((s) => s.id === id)?.duration_seconds || 0), 0);
+    // un morceau sans durée est enregistré à 3 min : compté pareil ici
+    const added = picked.reduce((t, id) => t + songSeconds(repertoire.find((s) => s.id === id)), 0);
     const limit = setDurationMinutes * 60;
     const after = current + added;
     const over = limit > 0 && after > limit;
+
+    // « Compléter avec les prêts » : ce qui tient encore dans le passage (sans
+    // dépasser), parmi les morceaux prêts ni cochés ni déjà dans la setlist.
+    // Sans statut dans le répertoire : tous les morceaux.
+    const withStatus = repertoire.some((s) => s.status);
+    const fillIds = useMemo(() => {
+        if (!limit || after >= limit) return [];
+        const candidates = sorted.filter((s) => (!withStatus || s.status === 'ready')
+            && !picked.includes(s.id) && !existingTitles.has(norm(s.title)));
+        return fillSet(candidates, limit - after);
+    }, [sorted, withStatus, picked, existingTitles, limit, after]);
 
     const save = async () => {
         if (!picked.length) return;
@@ -93,7 +111,7 @@ export default function AddFromRepertoireModal({
             return {
                 set_id: setId,
                 title: s.title,
-                duration_seconds: s.duration_seconds || 180,
+                duration_seconds: songSeconds(s),
                 assignments: '',
                 notes: '',
                 song_order: base + i,
@@ -153,7 +171,10 @@ export default function AddFromRepertoireModal({
                 {limit > 0 && (
                     <div className="flex flex-col gap-1.5">
                         <div className="flex items-center justify-between font-mono text-[11px] text-muted-foreground">
-                            <span>Setlist : {formatDuration(after)} / {formatDuration(limit)}</span>
+                            <span>
+                                Setlist : {formatDuration(after)} / {formatDuration(limit)}
+                                {!over && after < limit && <span className="text-muted-foreground/70"> · reste {formatDuration(limit - after)}</span>}
+                            </span>
                             {added > 0 && <span className="text-signal">+{formatDuration(added)}</span>}
                         </div>
                         <div className="relative h-1.5 overflow-hidden rounded-full bg-white/[0.06]">
@@ -163,6 +184,17 @@ export default function AddFromRepertoireModal({
                                 style={{ left: `${Math.min(100, (current / limit) * 100)}%`, width: `${Math.max(0, Math.min(100, (after / limit) * 100) - Math.min(100, (current / limit) * 100))}%` }}
                             />
                         </div>
+                        {fillIds.length > 0 && (
+                            <button
+                                type="button"
+                                onClick={() => setPicked((p) => [...p, ...fillIds])}
+                                className="flex items-center gap-1.5 self-start rounded-md px-1.5 py-1 text-xs font-medium text-signal transition-colors hover:bg-signal/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50 animate-in fade-in duration-200"
+                                title="Coche les morceaux qui tiennent encore dans le passage, sans le dépasser (tu peux en décocher ensuite)"
+                            >
+                                <ListPlus className="h-3.5 w-3.5" />
+                                Compléter avec {withStatus ? 'les prêts' : 'le répertoire'} (+{fillIds.length})
+                            </button>
+                        )}
                         {over && (
                             <span className="flex items-center gap-1 text-xs text-vu">
                                 <AlertCircle className="h-3.5 w-3.5" />
