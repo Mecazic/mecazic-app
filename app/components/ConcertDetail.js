@@ -7,6 +7,7 @@ import SongModal from './SongModal';
 import AddFromRepertoireModal from './AddFromRepertoireModal';
 import StageMode from './StageMode';
 import PrintSetlist from './PrintSetlist';
+import PrintSongbook from './PrintSongbook';
 import {
     DropdownMenu, DropdownMenuTrigger, DropdownMenuContent, DropdownMenuItem,
 } from '@/app/components/ui/dropdown-menu';
@@ -21,7 +22,7 @@ import Link from 'next/link';
 import {
     ArrowLeft, CalendarDays, MapPin, Plus, ChevronUp, ChevronDown,
     Pencil, Trash2, Music, MessageSquare, Mic2, ListMusic, Maximize2, PenLine,
-    MoreHorizontal, Printer, Copy, Check, AlertTriangle, GripVertical, CalendarPlus, CalendarClock,
+    MoreHorizontal, Printer, Copy, Check, AlertTriangle, GripVertical, CalendarPlus, CalendarClock, BookOpen,
 } from 'lucide-react';
 import { useRepertoireV2, transposeOf, saveTransposeOf, statusOf } from '@/lib/repertoire';
 
@@ -43,6 +44,7 @@ export default function ConcertDetail({ concert, onBack, onRefresh, groups, user
     const [pickerSet, setPickerSet] = useState(null);
     const [stage, setStage] = useState(null); // { songs, index }
     const [printSet, setPrintSet] = useState(null);
+    const [bookSet, setBookSet] = useState(null);
     const [copiedSet, setCopiedSet] = useState(null);
     const [copiedProgram, setCopiedProgram] = useState(false);
     const [, setTick] = useState(0);
@@ -230,6 +232,23 @@ export default function ConcertDetail({ concert, onBack, onRefresh, groups, user
         const rep = matchSong(set, song);
         return { song, rep, key: rep ? playedKey(rep, transposeOf(rep, v2)) : '' };
     });
+
+    // Carnet du set : grilles du répertoire dans l'ordre du passage, tonalité du groupe
+    const songbookFor = (set) => (songs[set.id] || []).map((ss) => {
+        const r = matchSong(set, ss);
+        return {
+            id: ss.id,
+            title: ss.title,
+            artist: r?.artist || '',
+            lyrics: r?.lyrics || '',
+            song_key: r?.song_key || '',
+            capo: r?.capo || 0,
+            bpm: r?.bpm || null,
+            steps: r ? transposeOf(r, v2) : 0,
+            note: [ss.assignments && `Qui joue quoi : ${ss.assignments}`, ss.notes].filter(Boolean).join(' — '),
+        };
+    });
+    const hasSheets = (set) => (songs[set.id] || []).some((ss) => (matchSong(set, ss)?.lyrics || '').trim());
 
     const copySetlist = async (set) => {
         const text = setlistText({
@@ -650,6 +669,10 @@ export default function ConcertDetail({ concert, onBack, onRefresh, groups, user
                                                                             <Printer className="h-3.5 w-3.5" />
                                                                             Imprimer pour la scène
                                                                         </DropdownMenuItem>
+                                                                        <DropdownMenuItem onSelect={() => setBookSet(set)} disabled={!hasSheets(set)} className="gap-2 rounded-lg">
+                                                                            <BookOpen className="h-3.5 w-3.5" />
+                                                                            Imprimer les grilles (carnet)
+                                                                        </DropdownMenuItem>
                                                                     </DropdownMenuContent>
                                                                 </DropdownMenu>
                                                             )}
@@ -805,6 +828,14 @@ export default function ConcertDetail({ concert, onBack, onRefresh, groups, user
                     durationMinutes={printSet.duration_minutes}
                     items={itemsFor(printSet)}
                     onDone={() => setPrintSet(null)}
+                />
+            )}
+            {bookSet && (
+                <PrintSongbook
+                    groupName={bookSet.groups?.name || 'Groupe'}
+                    subtitle={concert.name}
+                    songs={songbookFor(bookSet)}
+                    onDone={() => setBookSet(null)}
                 />
             )}
             {pickerSet && (

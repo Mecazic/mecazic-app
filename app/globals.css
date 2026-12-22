@@ -496,3 +496,23 @@ html {
   column-count: 2;
   column-gap: 10mm;
 }
+
+/* Carnet du set (PrintSongbook) : une grille par page */
+.print-page + .print-page {
+  break-before: page;
+}
+.print-folio {
+  font-family: 'IBM Plex Mono', ui-monospace, monospace;
+  font-size: 8pt;
+  color: #555;
+}
+.print-note {
+  margin: 0 0 8px;
+  font-size: 9.5pt;
+  font-style: italic;
+}
+.print-missing {
+  margin-top: 14px;
+  border-top: 1px solid #bbb;
+  padding-top: 6px;
+}

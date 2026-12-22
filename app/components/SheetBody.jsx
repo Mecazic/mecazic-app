@@ -1,0 +1,90 @@
+'use client';
+
+// Corps d'une grille (sections, accords posés sur les syllabes, refrains
+// marqués) : partagé par la fiche (ChordSheet) et le carnet imprimé
+// (PrintSongbook), pour que l'impression soit exactement la grille affichée.
+//
+// - tx(accord) : accord tel qu'il doit s'afficher (transposé / forme capo)
+// - lineIndex : Map ligne → numéro de ligne chantée (paroles synchronisées),
+//   posé en data-li ; facultatif
+
+import { cn } from '@/lib/utils';
+import { wordsOf } from '@/lib/chords';
+
+export default function SheetBody({ sheet, tx = (c) => c, showChords = true, lineIndex = null, fontSize }) {
+    const renderLine = (line, key) => {
+        if (line.empty) return <div key={key} style={{ height: '0.75em' }} aria-hidden="true" />;
+        if (line.comment) {
+            return (
+                <div key={key} className="my-[0.3em] text-[0.85em] italic text-muted-foreground">
+                    {line.comment}
+                </div>
+            );
+        }
+        if (line.chordOnly) {
+            if (!showChords) return null;
+            return (
+                <div key={key} className="mb-[0.45em] flex flex-wrap gap-x-[1.1em] gap-y-1 font-mono text-[0.9em] font-semibold text-signal">
+                    {line.segments.filter((s) => s.chord).map((s, i) => <span key={i}>{tx(s.chord)}</span>)}
+                </div>
+            );
+        }
+        const hasChords = showChords && line.segments.some((s) => s.chord);
+        // repère des paroles synchronisées ; la ligne chantée reçoit data-current
+        const li = lineIndex?.get(line);
+        const sung = '-mx-[0.35em] rounded-md px-[0.35em] transition-[background-color,box-shadow] duration-300 data-[current]:bg-white/[0.07] data-[current]:shadow-[inset_3px_0_0_var(--signal)]';
+        if (!hasChords) {
+            return (
+                <div key={key} data-li={li} className={cn('mb-[0.2em] whitespace-pre-wrap leading-[1.45] text-cream/95', sung)}>
+                    {line.segments.map((s) => s.text).join('')}
+                </div>
+            );
+        }
+        return (
+            <div key={key} data-li={li} className={cn('mb-[0.35em] leading-[1.3]', sung)}>
+                {wordsOf(line.segments).map((word, wi) => (
+                    <span key={wi} className="inline-flex items-end align-bottom">
+                        {word.map((p, pi) => (
+                            <span key={pi} className="inline-flex flex-col">
+                                {/* marge seulement si l'accord est plus large que sa syllabe
+                                    (sinon deux accords se colleraient ; ailleurs elle créerait un trou) */}
+                                <span className={cn('h-[1.3em] whitespace-pre font-mono text-[0.86em] font-semibold leading-[1.5] text-signal', p.chord && p.text.length <= tx(p.chord).length && 'pr-[0.4em]')}>
+                                    {p.chord ? tx(p.chord) : ' '}
+                                </span>
+                                <span className="whitespace-pre text-cream/95">{p.text || ' '}</span>
+                            </span>
+                        ))}
+                    </span>
+                ))}
+            </div>
+        );
+    };
+
+    return (
+        <div style={{ fontSize }} className="select-text">
+            {sheet.sections
+                // paroles seules : une section faite uniquement d'accords (intro, solo) disparaît
+                .filter((sec) => showChords || sec.lines.some((l) => l.comment || (!l.empty && !l.chordOnly)))
+                .map((sec, si) => (
+                <section
+                    key={si}
+                    className={cn(
+                        si > 0 && 'mt-[1.05em]',
+                        sec.chorus && 'rounded-r-lg border-l-2 border-signal/60 bg-signal/[0.045] py-[0.45em] pl-[0.85em] pr-2'
+                    )}
+                >
+                    {sec.label && (
+                        <div className={cn(
+                            'mb-[0.45em] flex items-center gap-2 text-[0.62em] font-semibold uppercase tracking-[0.16em]',
+                            sec.chorus ? 'text-signal' : 'text-muted-foreground'
+                        )}>
+                            <span className={cn('h-1.5 w-1.5 rounded-full', sec.chorus ? 'bg-signal' : 'bg-muted-foreground/60')} />
+                            {sec.label}
+                        </div>
+                    )}
+                    {sec.lines.map((ln, li) => renderLine(ln, li))}
+                </section>
+            ))}
+        </div>
+    );
+}
