@@ -17,6 +17,7 @@ import { Button } from '@/app/components/ui/button';
 import { Input } from '@/app/components/ui/input';
 import { useConfirm } from '@/app/components/ui/confirm-dialog';
 import ChordSheet from '@/app/components/ChordSheet';
+import { useAfterPaint } from '@/lib/useAfterPaint';
 import ChordEditor from '@/app/components/ChordEditor';
 import LyricsVersions from '@/app/components/LyricsVersions';
 import StatusPill from '@/app/components/StatusPill';
@@ -90,6 +91,8 @@ export default function SongDetailsModal({
     const cover = useCover(song, { persist: canModify });
 
     useEffect(() => { setSong(initialSong); }, [initialSong]);
+    // la fenêtre s'ouvre d'abord (animation fluide), la grille suit juste après
+    const sheetReady = useAfterPaint();
 
     // Tonalité déduite de la grille, proposée quand aucune n'est saisie
     // ({key:} de la grille, ou déduite des accords en tenant compte du capo : capo 2 + Em → F#m)
@@ -414,7 +417,7 @@ export default function SongDetailsModal({
                             </div>
                         ) : hasLyrics ? (
                             <div className="flex min-h-0 flex-1 flex-col gap-3">
-                                <ChordSheet
+                                {sheetReady ? <div className="flex min-h-0 flex-1 flex-col animate-in fade-in duration-200"><ChordSheet
                                     fill
                                     videoId={vid || ''}
                                     source={song.lyrics}
@@ -430,7 +433,7 @@ export default function SongDetailsModal({
                                         setSong((s) => ({ ...s, transpose: steps }));
                                     } : undefined}
                                     saveLabel={saveLabel}
-                                />
+                                /></div> : <div className="min-h-0 flex-1" aria-busy="true" />}
                                 {canModify && (
                                     <div className="flex shrink-0 flex-wrap items-center gap-2">
                                         <Button variant="outline" size="sm" onClick={() => { setDraft(song.lyrics || ''); setEditing(true); }}>
