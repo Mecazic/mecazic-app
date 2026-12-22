@@ -22,7 +22,7 @@ import SheetBody from '@/app/components/SheetBody';
 import ChordDiagram, { PianoDiagram, BassDiagram } from '@/app/components/ChordDiagram';
 import { cn } from '@/lib/utils';
 import { smoothScroll } from '@/lib/motion';
-import { parseSheet, transposeChord, preferFlats, guessKey, capoSuggestion, simplifyChord, latinChord, chordName, sheetText } from '@/lib/chords';
+import { parseSheet, transposeChord, preferFlats, capoSuggestion, simplifyChord, latinChord, sheetText, soundingKey } from '@/lib/chords';
 import { useLocalState } from '@/lib/repertoire';
 import { useMetronome } from '@/lib/metronome';
 
@@ -86,7 +86,6 @@ export default function ChordSheet({
         }
         return { index, texts };
     }, [sheet]);
-    const guessed = useMemo(() => guessKey(sheet)?.key || '', [sheet]);
 
     // métronome : tempo du morceau (100 par défaut), ajustable pour travailler plus lentement
     const [tempo, setTempo] = useState(bpm || 100);
@@ -148,18 +147,21 @@ export default function ChordSheet({
     const rate = RATES[rateIdx];
     const showChords = sheet.hasChords && !lyricsOnly;
 
-    // Tonalité de référence : celle saisie, sinon {key:} du ChordPro, sinon celle
-    // déduite des accords (guessKey), sinon le 1er accord.
-    const declaredKey = chordName(songKey) || chordName(sheet.meta.key) || '';
-    const refKey = declaredKey || guessed || sheet.chords[0] || '';
     // Capodastre : la grille est écrite pour `capoValue` (0 = accords réels).
     // capoShift déplace le capo ; les accords affichés deviennent les formes à jouer
     // (formes = écrit + transposition − capoShift), le son reste celui de `steps`.
     const capoValue = Number(capo || sheet.meta.capo || 0);
     const totalCapo = capoValue + capoShift;
     const shapeSteps = steps - capoShift;
+    // Tonalité de référence, celle qui sonne : saisie, sinon {key:} du ChordPro,
+    // sinon déduite des accords (+ capo), sinon le 1er accord. shapeKey : celle
+    // des formes écrites (orthographe des accords transposés).
+    const keyInfo = useMemo(() => soundingKey(sheet, { songKey, capo: capoValue }), [sheet, songKey, capoValue]);
+    const declaredKey = keyInfo.source === 'declared' ? keyInfo.key : '';
+    const refKey = keyInfo.key;
+    const shapeKey = keyInfo.shape;
     const keyFlats = preferFlats({ key: refKey, steps, chords: sheet.chords });
-    const useFlats = preferFlats({ key: refKey, steps: shapeSteps, chords: sheet.chords });
+    const useFlats = preferFlats({ key: shapeKey, steps: shapeSteps, chords: sheet.chords });
     // Accords simplifiés : seulement s'ils changent quelque chose (Am7, G/B, Cadd9…)
     const canSimplify = useMemo(() => sheet.chords.some((c) => simplifyChord(c) !== c), [sheet]);
     const simpleOn = simple && canSimplify && showChords;
@@ -167,7 +169,7 @@ export default function ChordSheet({
     const tx = (c) => plain(shapeSteps ? transposeChord(c, shapeSteps, useFlats) : c);
     // Accords qui sonnent (piano, basse) : pas de capo, seulement la transposition
     const soundSteps = steps + capoValue;
-    const soundFlats = preferFlats({ key: refKey, steps: soundSteps, chords: sheet.chords });
+    const soundFlats = preferFlats({ key: shapeKey, steps: soundSteps, chords: sheet.chords });
     const sounding = (c) => plain(soundSteps ? transposeChord(c, soundSteps, soundFlats) : c);
     // Notation à l'écran (Do Ré Mi ou C D E) : seulement l'affichage, le calcul reste en C D E
     const latinOn = latinPref ?? sheet.latin;
@@ -407,7 +409,7 @@ export default function ChordSheet({
                     </IconBtn>
                     <span
                         className="min-w-[64px] px-1 text-center font-mono text-xs font-semibold text-cream"
-                        title={declaredKey ? 'Tonalité' : guessed ? 'Tonalité déduite des accords' : refKey ? 'Tonalité devinée d\'après le premier accord' : 'Transposition'}
+                        title={declaredKey ? 'Tonalité' : keyInfo.source === 'guessed' ? `Tonalité déduite des accords${capoValue ? ` (capo ${capoValue} compris)` : ''}` : refKey ? 'Tonalité devinée d\'après le premier accord' : 'Transposition'}
                     >
                         {keyLabel}
                         {refKey && steps !== 0 && (

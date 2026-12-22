@@ -11,7 +11,7 @@
 import { useMemo, useRef, useState } from 'react';
 import { Wand2, Download, Loader2, HelpCircle, Check } from 'lucide-react';
 import ChordSheet from '@/app/components/ChordSheet';
-import { looksLikeChordsOverLyrics, chordsOverLyricsToChordPro, parseSheet, guessKey, keyChords, sectionLabel, chordName, latinChord } from '@/lib/chords';
+import { looksLikeChordsOverLyrics, chordsOverLyricsToChordPro, parseSheet, keyChords, sectionLabel, chordName, latinChord, soundingKey } from '@/lib/chords';
 import { readLocal } from '@/lib/repertoire';
 import { cn } from '@/lib/utils';
 
@@ -31,7 +31,8 @@ export default function ChordEditor({ value, onChange, onFetchLyrics, songKey, c
         const sheet = parseSheet(value || '');
         const used = [...new Set(sheet.chords.filter((c) => !/^N\.?C\.?$/.test(c)))];
         // même tonalité de référence que la fiche : saisie, {key:}, déduite, sinon 1er accord
-        const key = chordName(songKey) || chordName(sheet.meta.key) || guessKey(sheet)?.key || used[0] || '';
+        // on écrit des formes : avec un capo, la tonalité des formes (F#m capo 2 → Em)
+        const key = soundingKey(sheet, { songKey, capo }).shape || used[0] || '';
         // rien pour se repérer : les accords ouverts les plus joués
         const base = key ? keyChords(key) : ['C', 'G', 'D', 'A', 'E', 'Am', 'Em', 'Dm', 'F'];
         const fromKey = base.filter((c) => !used.includes(c));

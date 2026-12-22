@@ -23,7 +23,7 @@ import StatusPill from '@/app/components/StatusPill';
 import { usePlayer } from '@/app/contexts/PlayerContext';
 import { youtubeId } from '@/lib/youtube';
 import { findLyrics, formatDuration, parseDuration } from '@/lib/music';
-import { chordName, parseSheet, transposeKey, guessKey } from '@/lib/chords';
+import { chordName, parseSheet, transposeKey, soundingKey } from '@/lib/chords';
 import { updateSong, deleteSong, useCover, useKeyName } from '@/lib/repertoire';
 import { cn } from '@/lib/utils';
 
@@ -92,7 +92,12 @@ export default function SongDetailsModal({
     useEffect(() => { setSong(initialSong); }, [initialSong]);
 
     // Tonalité déduite de la grille, proposée quand aucune n'est saisie
-    const guessedKey = useMemo(() => (song.song_key ? null : guessKey(song.lyrics || '')), [song.song_key, song.lyrics]);
+    // ({key:} de la grille, ou déduite des accords en tenant compte du capo : capo 2 + Em → F#m)
+    const guessedKey = useMemo(() => {
+        if (song.song_key || !song.lyrics?.trim()) return null;
+        const k = soundingKey(parseSheet(song.lyrics), { capo: song.capo });
+        return k.source === 'declared' || k.source === 'guessed' ? { key: k.key } : null;
+    }, [song.song_key, song.lyrics, song.capo]);
 
     const apply = async (fields) => {
         const optimistic = { ...song, ...fields };
