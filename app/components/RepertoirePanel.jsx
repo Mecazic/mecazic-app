@@ -10,7 +10,7 @@ import {
 } from 'lucide-react';
 import { Button } from '@/app/components/ui/button';
 import StatusPill from '@/app/components/StatusPill';
-import { useCover, STATUSES } from '@/lib/repertoire';
+import { useCover, STATUSES, statusOf } from '@/lib/repertoire';
 import { formatDuration } from '@/lib/music';
 import { youtubeId } from '@/lib/youtube';
 import { looksLikeChordsOverLyrics } from '@/lib/chords';
@@ -60,6 +60,14 @@ function SongRow({ song, index, accent, v2, canModify, canDelete, highlight, onO
                     style={{ backgroundColor: `${accent}1f`, color: accent }}
                 >
                     {cover ? <img src={cover} alt="" className="h-full w-full object-cover animate-in fade-in duration-500" loading="lazy" /> : <Music className="h-5 w-5" />}
+                    {v2 && (
+                        // statut sur mobile (la pastille complète est masquée faute de place)
+                        <span
+                            className="absolute bottom-0.5 right-0.5 h-2.5 w-2.5 rounded-full ring-2 ring-[#1b1916] sm:hidden"
+                            style={{ backgroundColor: statusOf(song.status).color }}
+                            title={statusOf(song.status).label}
+                        />
+                    )}
                 </span>
                 <span className="flex min-w-0 flex-1 flex-col">
                     <span className="truncate text-sm font-semibold text-cream">{song.title}</span>

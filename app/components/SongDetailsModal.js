@@ -27,9 +27,9 @@ import { updateSong, deleteSong, useCover } from '@/lib/repertoire';
 import { cn } from '@/lib/utils';
 
 const TABS = [
-    { id: 'sheet', label: 'Accords & paroles', icon: FileText },
-    { id: 'listen', label: 'Écouter', icon: Headphones },
-    { id: 'info', label: 'Infos & notes', icon: Info },
+    { id: 'sheet', label: 'Accords & paroles', short: 'Grille', icon: FileText },
+    { id: 'listen', label: 'Écouter', short: 'Écouter', icon: Headphones },
+    { id: 'info', label: 'Infos & notes', short: 'Infos', icon: Info },
 ];
 
 function TapTempo({ onBpm }) {
@@ -211,7 +211,8 @@ export default function SongDetailsModal({
     return (
         <Dialog open onOpenChange={(o) => !o && onClose()}>
             {/* hauteur fixe : la fiche ne « saute » pas quand on change d'onglet */}
-            <DialogContent className="flex h-[92dvh] flex-col gap-0 overflow-hidden p-0 sm:h-[min(860px,90dvh)] sm:max-w-4xl">
+            {/* mobile : toute la fiche défile (l'en-tête s'efface) ; desktop : seule la grille défile */}
+            <DialogContent className="flex h-[92dvh] flex-col gap-0 overflow-y-auto overscroll-contain p-0 sm:h-[min(860px,90dvh)] sm:max-w-4xl sm:overflow-hidden">
                 {/* ---- En-tête */}
                 <DialogHeader className="relative shrink-0 gap-0 p-5 pb-0 pr-12 text-left">
                     <div
@@ -279,10 +280,11 @@ export default function SongDetailsModal({
                                     variant="ghost"
                                     size="sm"
                                     onClick={handleDelete}
-                                    className="text-muted-foreground hover:bg-vu/10 hover:text-vu sm:-mr-2"
+                                    className="ml-auto text-muted-foreground hover:bg-vu/10 hover:text-vu sm:-mr-2 sm:ml-0"
+                                    aria-label="Supprimer du répertoire"
                                 >
                                     <Trash2 className="h-3.5 w-3.5" />
-                                    Supprimer
+                                    <span className="hidden sm:inline">Supprimer</span>
                                 </Button>
                             )}
                         </div>
@@ -309,7 +311,8 @@ export default function SongDetailsModal({
                                     )}
                                 >
                                     <Icon className="h-3.5 w-3.5" />
-                                    {t.label}
+                                    <span className="sm:hidden">{t.short}</span>
+                                    <span className="hidden sm:inline">{t.label}</span>
                                     <span
                                         className={cn(
                                             'absolute inset-x-2 -bottom-px h-0.5 origin-center rounded-full bg-signal transition-transform duration-300',
@@ -329,8 +332,8 @@ export default function SongDetailsModal({
                     id={`song-panel-${tab}`}
                     aria-labelledby={`song-tab-${tab}`}
                     className={cn(
-                        'min-h-0 flex-1 p-5 animate-in fade-in slide-in-from-bottom-1 duration-200',
-                        sheetFills ? 'flex flex-col overflow-hidden' : 'overflow-y-auto'
+                        'flex-1 shrink-0 p-5 animate-in fade-in slide-in-from-bottom-1 duration-200 sm:min-h-0 sm:shrink',
+                        sheetFills ? 'flex flex-col sm:overflow-hidden' : 'sm:overflow-y-auto'
                     )}
                 >
                     {tab === 'sheet' && (

@@ -24,7 +24,7 @@ const RATES = [0.5, 0.75, 1, 1.25, 1.5, 2, 2.5];
 
 function Pill({ children, className }) {
     return (
-        <div className={cn('flex h-9 items-center gap-0.5 rounded-lg border border-white/10 bg-white/[0.04] p-1', className)}>
+        <div className={cn('flex h-9 shrink-0 items-center gap-0.5 rounded-lg border border-white/10 bg-white/[0.04] p-1', className)}>
             {children}
         </div>
     );
@@ -168,7 +168,9 @@ export default function ChordSheet({
         <div
             className={cn(
                 'flex flex-wrap items-center gap-2',
-                stage && 'glass-float pointer-events-auto rounded-2xl p-2 shadow-2xl'
+                stage && 'glass-float pointer-events-auto max-w-full rounded-2xl p-2 shadow-2xl transition-opacity duration-500 max-sm:flex-nowrap max-sm:overflow-x-auto [scrollbar-width:none]',
+                // pendant le défilement, la barre s'efface pour laisser voir les paroles
+                stage && scrolling && 'opacity-40 hover:opacity-100 focus-within:opacity-100'
             )}
         >
             {sheet.hasChords && (
@@ -231,7 +233,8 @@ export default function ChordSheet({
                 </Pill>
             )}
 
-            <Pill className={cn(scrolling && 'border-signal/40')}>
+            {/* sur téléphone en mode scène, le défilement passe en tête (la barre défile horizontalement) */}
+            <Pill className={cn(scrolling && 'border-signal/40', stage && 'max-sm:order-first')}>
                 <IconBtn label={scrolling ? 'Arrêter le défilement' : 'Défilement automatique'} onClick={toggleScroll} active={scrolling}>
                     {scrolling ? <Pause className="h-3.5 w-3.5" /> : <Play className="h-3.5 w-3.5" />}
                     <span className="ml-1 hidden text-[11px] font-semibold sm:inline">Défiler</span>
@@ -374,7 +377,7 @@ export default function ChordSheet({
                 ref={scrollRef}
                 className={cn(
                     'overflow-y-auto rounded-xl border border-white/10 bg-black/25 p-4 sm:p-5',
-                    fill ? 'min-h-[140px] flex-1' : 'max-h-[min(58dvh,560px)]'
+                    fill ? 'max-sm:max-h-[72dvh] sm:min-h-[140px] sm:flex-1' : 'max-h-[min(58dvh,560px)]'
                 )}
             >
                 {/* diagrammes dans la zone qui défile : jamais de débordement */}

@@ -91,7 +91,23 @@ export default function StageMode({ songs, index, onIndexChange, onClose, transp
     const isCurrent = current?.videoId && current.videoId === vid;
     const status = song.status ? statusOf(song.status) : null;
 
-    const navBtn = 'flex h-10 w-10 items-center justify-center rounded-xl border border-white/10 bg-white/[0.04] text-muted-foreground transition hover:bg-white/[0.08] hover:text-cream disabled:pointer-events-none disabled:opacity-30';
+    // balayage horizontal (téléphone, tablette) = morceau précédent / suivant
+    const swipe = useRef(null);
+    const onSwipeStart = (e) => {
+        const t = e.touches[0];
+        swipe.current = { x: t.clientX, y: t.clientY, at: Date.now() };
+    };
+    const onSwipeEnd = (e) => {
+        const s = swipe.current;
+        swipe.current = null;
+        if (!s) return;
+        const t = e.changedTouches[0];
+        const dx = t.clientX - s.x;
+        const dy = t.clientY - s.y;
+        if (Date.now() - s.at < 700 && Math.abs(dx) > 70 && Math.abs(dy) < Math.abs(dx) * 0.5) go(dx < 0 ? 1 : -1);
+    };
+
+    const navBtn = 'flex h-9 w-9 shrink-0 sm:h-10 sm:w-10 items-center justify-center rounded-xl border border-white/10 bg-white/[0.04] text-muted-foreground transition hover:bg-white/[0.08] hover:text-cream disabled:pointer-events-none disabled:opacity-30';
 
     return createPortal(
         <div
@@ -104,7 +120,7 @@ export default function StageMode({ songs, index, onIndexChange, onClose, transp
             <div className="console-fx pointer-events-none absolute inset-0" aria-hidden="true" />
 
             {/* En-tête */}
-            <header className="relative z-10 flex items-center gap-3 border-b border-white/10 bg-black/30 px-3 py-2.5 backdrop-blur-xl sm:px-5">
+            <header className="relative z-10 flex items-center gap-2 border-b sm:gap-3 border-white/10 bg-black/30 px-3 py-2.5 backdrop-blur-xl sm:px-5">
                 <button type="button" onClick={onClose} className={navBtn} aria-label="Quitter le mode scène" title="Quitter (Échap)">
                     <X className="h-5 w-5" />
                 </button>
@@ -118,9 +134,9 @@ export default function StageMode({ songs, index, onIndexChange, onClose, transp
                     </div>
                     <div key={song.id} className="min-w-0 animate-in fade-in slide-in-from-bottom-1 duration-300">
                         <div className="truncate font-caps text-xl uppercase leading-tight text-cream sm:text-2xl">{song.title}</div>
-                        <div className="flex items-center gap-2 truncate text-xs text-muted-foreground">
+                        <div className="flex min-w-0 items-center gap-2 text-xs text-muted-foreground">
                             <span className="truncate">{song.artist}</span>
-                            {song.bpm ? <span className="font-mono">· {song.bpm} BPM</span> : null}
+                            {song.bpm ? <span className="shrink-0 font-mono">{song.artist ? '· ' : ''}{song.bpm} BPM</span> : null}
                             {status && (
                                 <span className="hidden items-center gap-1 sm:inline-flex">
                                     · <span className="h-1.5 w-1.5 rounded-full" style={{ backgroundColor: status.color }} /> {status.short}
@@ -142,11 +158,11 @@ export default function StageMode({ songs, index, onIndexChange, onClose, transp
                     </button>
                 )}
 
-                <div className="flex items-center gap-1.5">
+                <div className="flex shrink-0 items-center gap-1 sm:gap-1.5">
                     <button type="button" className={navBtn} onClick={() => go(-1)} disabled={index <= 0} aria-label="Morceau précédent" title="Précédent (←)">
                         <ChevronLeft className="h-5 w-5" />
                     </button>
-                    <span className="min-w-[44px] text-center font-mono text-xs text-muted-foreground">
+                    <span className="min-w-[30px] text-center font-mono text-xs text-muted-foreground sm:min-w-[44px]">
                         {index + 1}/{songs.length}
                     </span>
                     <button type="button" className={navBtn} onClick={() => go(1)} disabled={index >= songs.length - 1} aria-label="Morceau suivant" title="Suivant (→)">
@@ -185,6 +201,8 @@ export default function StageMode({ songs, index, onIndexChange, onClose, transp
             {/* Grille : clé = morceau → état remis à zéro + animation à chaque changement */}
             <div
                 key={song.id}
+                onTouchStart={onSwipeStart}
+                onTouchEnd={onSwipeEnd}
                 className={cn(
                     'relative z-10 flex min-h-0 flex-1 flex-col animate-in fade-in duration-300',
                     dir > 0 && 'slide-in-from-right-6',
