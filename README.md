@@ -34,6 +34,10 @@ Plateforme web de gestion de l'association musique **Mecazic** de l'ISAE-Supmeca
 - Chaque passage montre la prochaine répét' du groupe (réservations de la salle d'ici le concert), ou propose de réserver ; cartes « Tu joues à 21:00 » et compte à rebours dans la liste
 - Timeline visuelle et compteurs automatiques (groupes, chansons, minutes totales)
 
+### Recherche
+- Barre du haut : groupes, concerts et morceaux ; « / » ou Ctrl+K pour y aller depuis n'importe quelle page, flèches + Entrée
+- Un concert s'ouvre directement sur sa fiche, un morceau sur sa fiche dans la page de son groupe
+
 ### Comptes et rôles
 - Inscription par email avec confirmation
 - **Membre** : réserver, gérer ses groupes, organiser des concerts

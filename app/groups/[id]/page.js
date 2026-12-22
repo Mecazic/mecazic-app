@@ -1,7 +1,7 @@
 'use client';
 
-import { useState, useEffect, useCallback } from 'react';
-import { useParams, useRouter } from 'next/navigation';
+import { useState, useEffect, useCallback, Suspense } from 'react';
+import { useParams, useRouter, useSearchParams } from 'next/navigation';
 import Link from 'next/link';
 import { supabase } from '@/lib/supabase';
 import { readCache, writeCache } from '@/lib/pagecache';
@@ -82,7 +82,11 @@ function GroupSkeleton() {
 // changement de compte (déconnexion / reconnexion) : la vue repart de zéro
 export default function GroupPage() {
     const { user } = useAuth();
-    return <GroupView key={user?.id || 'anon'} />;
+    return (
+        <Suspense fallback={null}>
+            <GroupView key={user?.id || 'anon'} />
+        </Suspense>
+    );
 }
 
 function GroupView() {
@@ -109,6 +113,18 @@ function GroupView() {
     const [selectedSong, setSelectedSong] = useState(null);
     const [stage, setStage] = useState(null); // { songs, index }
     const [highlightId, setHighlightId] = useState(null);
+    // /groups/<id>?song=<id> (recherche du haut) : la fiche du morceau s'ouvre
+    // directement, le morceau est mis en évidence dans la liste
+    const songParam = useSearchParams().get('song');
+    useEffect(() => {
+        if (!songParam || !repertoire.length) return;
+        const song = repertoire.find((s) => s.id === songParam);
+        window.history.replaceState(null, '', `/groups/${id}`); // pas de réouverture au rechargement
+        if (!song) return;
+        setSelectedSong(song);
+        setHighlightId(song.id);
+        setTimeout(() => setHighlightId((h) => (h === song.id ? null : h)), 2600);
+    }, [songParam, repertoire, id]);
     const v2 = useRepertoireV2();
     const [showEdit, setShowEdit] = useState(false);
     const [editName, setEditName] = useState('');
