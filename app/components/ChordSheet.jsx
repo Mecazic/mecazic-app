@@ -131,6 +131,13 @@ export default function ChordSheet({
     }, [synced, syncKey, lyricLines]);
     const syncRef = useRef(null);
     useEffect(() => { syncRef.current = syncMap; }, [syncMap]);
+    // Décalage vidéo / paroles (clip avec une intro plus longue que la version
+    // studio…) : réglé à la main par pas de 0,5 s, retenu pour chaque vidéo.
+    const [syncOffset, setSyncOffset] = useLocalState(`sync:offset:${videoId || 'none'}`, 0);
+    const offsetRef = useRef(0);
+    useEffect(() => { offsetRef.current = Number(syncOffset) || 0; }, [syncOffset]);
+    const nudgeOffset = (delta) => setSyncOffset((o) => Math.max(-30, Math.min(30, Math.round(((Number(o) || 0) + delta) * 10) / 10)));
+    const offsetLabel = !syncOffset ? '±0 s' : `${syncOffset > 0 ? '+' : '−'}${Math.abs(syncOffset).toLocaleString('fr-FR', { minimumFractionDigits: 1 })} s`;
 
     const size = SIZES[Math.min(SIZES.length - 1, Math.max(0, sizeIdx))];
     const rate = RATES[rateIdx];
@@ -182,8 +189,8 @@ export default function ChordSheet({
                 last = now;
                 const api = apiRef?.current;
                 const d = api?.duration() || duration || 0;
-                const time = api?.time() || 0;
                 const map = syncRef.current;
+                const time = (api?.time() || 0) - (map ? offsetRef.current : 0);
                 let target = null;
                 if (map) {
                     // ligne par ligne, avec glissement vers la suivante pendant qu'elle approche
@@ -381,6 +388,25 @@ export default function ChordSheet({
                         <AudioLines className="h-3.5 w-3.5" />
                         {followMusic && syncMap && <span className="ml-1 hidden text-[10px] font-semibold sm:inline animate-in fade-in duration-300">Synchro</span>}
                     </IconBtn>
+                )}
+                {followMusic && syncMap && (
+                    <>
+                        <IconBtn label="Paroles plus tôt (−0,5 s)" onClick={() => nudgeOffset(-0.5)}>
+                            <Minus className="h-3 w-3" />
+                        </IconBtn>
+                        <button
+                            type="button"
+                            onClick={() => setSyncOffset(0)}
+                            title="Décalage entre la vidéo et les paroles (cliquer pour remettre à zéro)"
+                            aria-label={`Décalage des paroles : ${offsetLabel}. Remettre à zéro`}
+                            className={cn('min-w-[46px] rounded-md text-center font-mono text-[11px] transition-colors hover:text-cream', syncOffset ? 'text-signal' : 'text-muted-foreground')}
+                        >
+                            {offsetLabel}
+                        </button>
+                        <IconBtn label="Paroles plus tard (+0,5 s)" onClick={() => nudgeOffset(0.5)}>
+                            <Plus className="h-3 w-3" />
+                        </IconBtn>
+                    </>
                 )}
                 {!followMusic && (
                     <>
