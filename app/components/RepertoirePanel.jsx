@@ -6,7 +6,7 @@
 
 import { useMemo, useRef, useState } from 'react';
 import {
-    Guitar, Plus, Search, Play, Maximize2, Trash2, FileText, Music, X, ArrowDownAZ, ListMusic, Wand2, Loader2, BookOpen,
+    Guitar, Plus, Search, Play, Maximize2, Trash2, FileText, Music, X, ArrowDownAZ, ListMusic, Wand2, Loader2, BookOpen, RotateCcw,
 } from 'lucide-react';
 import { Button } from '@/app/components/ui/button';
 import StatusPill from '@/app/components/StatusPill';
@@ -152,17 +152,26 @@ export default function RepertoirePanel({
 
     // Paroles manquantes : on les cherche une par une (LRCLIB puis lyrics.ovh)
     const missing = songs.filter((s) => !s.lyrics?.trim() && s.artist?.trim());
-    const fillLyrics = async () => {
-        const todo = [...missing];
-        const notFound = [];
+    // list : par défaut tous les morceaux sans paroles ; « Réessayer » ne relance
+    // que ceux dont la recherche a échoué (service saturé, connexion).
+    const fillLyrics = async (list = missing) => {
+        const todo = [...list];
+        const notFound = []; // rien trouvé
+        const failed = []; // recherche impossible pour l'instant : à réessayer
         let found = 0;
         let done = 0;
+        let busyInARow = 0;
         stopRef.current = false;
-        setFilling({ done: 0, total: todo.length, found: 0, running: true, notFound });
-        for (const s of todo) {
+        const report = (running, extra = {}) => setFilling({ done, total: todo.length, found, running, notFound: [...notFound], failed: [...failed], ...extra });
+        report(true);
+        for (let i = 0; i < todo.length; i += 1) {
+            const s = todo[i];
             if (stopRef.current) break;
+            // service saturé deux fois de suite : inutile d'insister, le reste est à réessayer
+            if (busyInARow >= 2) { failed.push(...todo.slice(i)); done = todo.length; break; }
             try {
                 const res = await findLyrics({ title: s.title, artist: s.artist, duration: s.duration_seconds });
+                busyInARow = 0;
                 if (res?.lyrics) {
                     const fields = { lyrics: res.lyrics };
                     if (!s.duration_seconds && res.duration) fields.duration_seconds = Math.round(res.duration);
@@ -173,14 +182,19 @@ export default function RepertoirePanel({
                 }
             } catch (err) {
                 console.error('Paroles', s.title, err);
-                notFound.push(s);
+                failed.push(s);
+                if (err?.busy) busyInARow += 1;
             }
             done++;
-            setFilling({ done, total: todo.length, found, running: true, notFound: [...notFound] });
+            report(true);
+            // petite pause entre deux morceaux : le service de paroles ne sature pas
+            if (i < todo.length - 1 && !stopRef.current) await new Promise((r) => setTimeout(r, 250));
         }
-        setFilling({ done, total: todo.length, found, running: false, notFound: [...notFound], stopped: done < todo.length });
-        // tout trouvé : le bilan s'efface seul ; sinon la liste des introuvables reste
-        if (!notFound.length) setTimeout(() => setFilling((f) => (f && !f.running && !f.notFound.length ? null : f)), 5000);
+        report(false, { stopped: stopRef.current });
+        // tout trouvé : le bilan s'efface seul ; sinon la liste reste
+        if (!notFound.length && !failed.length) {
+            setTimeout(() => setFilling((f) => (f && !f.running && !f.notFound.length && !f.failed?.length ? null : f)), 5000);
+        }
     };
     const [filter, setFilter] = useState('all');
     const [sort, setSort] = useState('title');
@@ -255,6 +269,7 @@ export default function RepertoirePanel({
                                     <FileText className="h-3.5 w-3.5 text-chart-3" />
                                     {filling.found} trouvée{filling.found > 1 ? 's' : ''}
                                     {filling.notFound.length > 0 ? ` · ${filling.notFound.length} introuvable${filling.notFound.length > 1 ? 's' : ''}` : ''}
+                                    {filling.failed?.length > 0 ? ` · ${filling.failed.length} à réessayer` : ''}
                                 </>
                             )}
                         </span>
@@ -262,7 +277,7 @@ export default function RepertoirePanel({
                         <Button
                             size="sm"
                             variant="ghost"
-                            onClick={fillLyrics}
+                            onClick={() => fillLyrics()}
                             title="Chercher automatiquement les paroles des morceaux qui n'en ont pas"
                         >
                             <Wand2 className="h-3.5 w-3.5" />
@@ -298,10 +313,26 @@ export default function RepertoirePanel({
             </div>
 
             {/* Bilan : morceaux dont les paroles n'ont pas été trouvées, à ouvrir un par un */}
-            {filling && !filling.running && filling.notFound.length > 0 && (
+            {filling && !filling.running && (filling.notFound.length > 0 || filling.failed?.length > 0) && (
                 <div className="mb-3 flex items-start gap-2 rounded-lg border border-white/10 bg-white/[0.03] px-3 py-2 text-xs text-muted-foreground animate-in fade-in slide-in-from-top-1 duration-200" role="status">
                     <FileText className="mt-0.5 h-3.5 w-3.5 shrink-0" />
                     <div className="min-w-0 flex-1">
+                        {filling.failed?.length > 0 && (
+                            <p className={cn('flex flex-wrap items-center gap-x-2 gap-y-1', filling.notFound.length > 0 && 'mb-2')}>
+                                <span>
+                                    Le service de paroles ne répond pas pour l&apos;instant ({filling.failed.length} morceau{filling.failed.length > 1 ? 'x' : ''} pas encore cherché{filling.failed.length > 1 ? 's' : ''}).
+                                </span>
+                                <button
+                                    type="button"
+                                    onClick={() => fillLyrics(filling.failed)}
+                                    className="flex items-center gap-1 rounded-md border border-signal/40 bg-signal/10 px-2 py-0.5 font-medium text-cream transition-colors hover:bg-signal/20"
+                                >
+                                    <RotateCcw className="h-3 w-3" />
+                                    Réessayer
+                                </button>
+                            </p>
+                        )}
+                        {filling.notFound.length > 0 && (<>
                         <p>
                             Paroles introuvables pour {filling.notFound.length} morceau{filling.notFound.length > 1 ? 'x' : ''}
                             {filling.stopped ? ' (recherche arrêtée)' : ''}. Ouvre la fiche pour chercher une autre version ou coller les paroles :
@@ -318,6 +349,7 @@ export default function RepertoirePanel({
                                 </button>
                             ))}
                         </div>
+                        </>)}
                     </div>
                     <button type="button" onClick={() => setFilling(null)} className="flex h-5 w-5 shrink-0 items-center justify-center rounded hover:text-cream" aria-label="Fermer le bilan des paroles">
                         <X className="h-3.5 w-3.5" />

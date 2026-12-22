@@ -128,7 +128,7 @@ export default function SongDetailsModal({
                 setSong((s) => ({ ...s, lyrics: res.lyrics }));
             }
         } catch {
-            setFetchMsg('Recherche impossible pour le moment (connexion ?).');
+            setFetchMsg('Le service de paroles ne répond pas pour l\'instant (connexion ou trop de recherches) : réessaie dans une minute.');
         } finally {
             setFetching(false);
         }

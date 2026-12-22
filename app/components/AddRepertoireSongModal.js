@@ -81,7 +81,7 @@ export default function AddRepertoireSongModal({ groupId, existingSongs = [], in
                 setLyricsState(res ? { state: 'found', ...res } : { state: 'none' });
                 return res;
             })
-            .catch(() => { setLyricsState({ state: 'none' }); return null; });
+            .catch(() => { setLyricsState({ state: 'error' }); return null; });
         lyricsPromise.current = p;
         return p;
     };
@@ -305,6 +305,7 @@ export default function AddRepertoireSongModal({ groupId, existingSongs = [], in
                         <div className="flex items-center gap-2 text-xs animate-in fade-in duration-200" aria-live="polite">
                             {lyricsState.state === 'loading' && (<><Loader2 className="h-3.5 w-3.5 animate-spin text-signal" /><span className="text-muted-foreground">Recherche des paroles…</span></>)}
                             {lyricsState.state === 'found' && (<><FileText className="h-3.5 w-3.5 text-chart-3" /><span className="text-chart-3">Paroles trouvées</span><span className="text-muted-foreground">· {lyricsState.source} — tu pourras ajouter les accords ensuite</span></>)}
+                            {lyricsState.state === 'error' && (<><CircleSlash className="h-3.5 w-3.5 text-muted-foreground" /><span className="text-muted-foreground">Service de paroles indisponible pour l&apos;instant — « Compléter les paroles » du répertoire pourra réessayer.</span></>)}
                             {lyricsState.state === 'none' && (<><CircleSlash className="h-3.5 w-3.5 text-muted-foreground" /><span className="text-muted-foreground">Pas de paroles trouvées — tu pourras les coller dans la fiche.</span></>)}
                         </div>
                     )}
