@@ -15,6 +15,7 @@ import SortableRows from './SortableRows';
 import { concertIcs, programText, downloadIcs } from '@/lib/ics';
 import { cn } from '@/lib/utils';
 import { localDay, dayLabel } from '@/lib/when';
+import { collapseOut } from '@/lib/motion';
 import Link from 'next/link';
 import {
     ArrowLeft, CalendarDays, MapPin, Plus, ChevronUp, ChevronDown,
@@ -119,7 +120,7 @@ export default function ConcertDetail({ concert, onBack, onRefresh, groups, user
         firstLoad.current = false;
     };
 
-    const handleDeleteSet = async (setId) => {
+    const handleDeleteSet = async (setId, rowEl) => {
         const ok = await confirm({
             title: 'Supprimer ce passage ?',
             description: 'Le passage et toutes ses chansons seront supprimés du programme.',
@@ -127,13 +128,18 @@ export default function ConcertDetail({ concert, onBack, onRefresh, groups, user
             destructive: true,
         });
         if (!ok) return;
+        const [restore, { error }] = await Promise.all([
+            collapseOut(rowEl),
+            supabase.from('concert_sets').delete().eq('id', setId).then((r) => r, (err) => ({ error: err })),
+        ]);
         try {
-            const { error } = await supabase.from('concert_sets').delete().eq('id', setId);
             if (error) {
+                restore();
                 console.error('Erreur suppression set:', error);
-                await notice({ title: 'La suppression a échoué', description: error.message });
+                await notice({ title: 'La suppression a échoué', description: error.message || 'Erreur inattendue — réessaie.' });
                 return;
             }
+            setSets((list) => list.filter((s) => s.id !== setId));
             fetchSets();
             onRefresh();
         } catch (err) {
@@ -142,7 +148,7 @@ export default function ConcertDetail({ concert, onBack, onRefresh, groups, user
         }
     };
 
-    const handleDeleteSong = async (songId) => {
+    const handleDeleteSong = async (songId, rowEl) => {
         const ok = await confirm({
             title: 'Supprimer cette chanson ?',
             description: 'Elle sera retirée de la setlist.',
@@ -150,6 +156,9 @@ export default function ConcertDetail({ concert, onBack, onRefresh, groups, user
             destructive: true,
         });
         if (!ok) return;
+        // la ligne se replie, puis quitte l'état local ; si la suppression échoue,
+        // setSongs(before) la recrée (nouveau nœud, sans les styles de sortie)
+        await collapseOut(rowEl);
         const before = songs;
         setSongs((m) => Object.fromEntries(Object.entries(m).map(([k, list]) => [k, list.filter((x) => x.id !== songId)])));
         try {
@@ -427,7 +436,7 @@ export default function ConcertDetail({ concert, onBack, onRefresh, groups, user
                                 const color = set.groups?.color || '#666';
 
                                 return (
-                                    <div key={set.id} className="flex gap-4">
+                                    <div key={set.id} data-row className="flex gap-4">
                                         {/* Connecteur */}
                                         <div className="flex w-6 flex-col items-center pt-1.5">
                                             <div
@@ -553,7 +562,7 @@ export default function ConcertDetail({ concert, onBack, onRefresh, groups, user
                                                         {canManage(set) && (
                                                             <button
                                                                 className={cn(iconBtn, 'hover:text-vu')}
-                                                                onClick={(e) => { e.stopPropagation(); handleDeleteSet(set.id); }}
+                                                                onClick={(e) => { e.stopPropagation(); handleDeleteSet(set.id, e.currentTarget.closest('[data-row]')); }}
                                                                 title="Supprimer"
                                                                 aria-label="Supprimer le passage"
                                                             ><Trash2 className="h-3.5 w-3.5" /></button>
@@ -662,7 +671,7 @@ export default function ConcertDetail({ concert, onBack, onRefresh, groups, user
                                                             items={setSongs}
                                                             onMove={(from, to) => handleDropSong(set.id, from, to)}
                                                             renderRow={(song, songIdx, { handle }) => (
-                                                                <div className="group flex flex-wrap items-center gap-x-3 gap-y-1 py-2 pl-2 pr-4 transition-colors hover:bg-panel/60 animate-in fade-in slide-in-from-bottom-1 duration-300">
+                                                                <div data-row className="group flex flex-wrap items-center gap-x-3 gap-y-1 py-2 pl-2 pr-4 transition-colors hover:bg-panel/60 animate-in fade-in slide-in-from-bottom-1 duration-300">
                                                                     <button
                                                                         type="button"
                                                                         {...handle}
@@ -752,7 +761,7 @@ export default function ConcertDetail({ concert, onBack, onRefresh, groups, user
                                                                             {canManage(set) && (
                                                                                 <button
                                                                                     className={cn(iconBtn, 'hover:text-vu')}
-                                                                                    onClick={() => handleDeleteSong(song.id)}
+                                                                                    onClick={(e) => handleDeleteSong(song.id, e.currentTarget.closest('[data-row]'))}
                                                                                     title="Supprimer la chanson"
                                                                                     aria-label={`Supprimer ${song.title}`}
                                                                                 ><Trash2 className="h-3.5 w-3.5" /></button>

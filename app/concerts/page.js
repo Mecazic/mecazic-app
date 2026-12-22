@@ -4,6 +4,7 @@ import { useState, useEffect, useRef, Suspense } from 'react';
 import { useSearchParams } from 'next/navigation';
 import { supabase } from '@/lib/supabase';
 import { countdown } from '@/lib/when';
+import { collapseOut } from '@/lib/motion';
 import { useAuth } from '@/app/contexts/AuthContext';
 import AppShell from '@/app/components/AppShell';
 import LoginPage from '@/app/login/LoginPage';
@@ -110,7 +111,7 @@ function ConcertsView() {
         }
     };
 
-    const handleDelete = async (concertId) => {
+    const handleDelete = async (concertId, cardEl) => {
         const ok = await confirm({
             title: 'Supprimer ce concert ?',
             description: 'Le concert et tous ses passages seront définitivement supprimés.',
@@ -119,8 +120,12 @@ function ConcertsView() {
         });
         if (!ok) return;
         try {
-            const { error } = await supabase.from('concerts').delete().eq('id', concertId);
+            const [restore, { error }] = await Promise.all([
+                collapseOut(cardEl),
+                supabase.from('concerts').delete().eq('id', concertId).then((r) => r, (err) => ({ error: err })),
+            ]);
             if (error) {
+                restore();
                 console.error('Erreur suppression concert:', error);
                 await notice({ title: 'La suppression a échoué', description: error.message });
                 return;
@@ -129,7 +134,9 @@ function ConcertsView() {
                 setSelectedConcert(null);
                 window.history.replaceState(null, '', '/concerts');
             }
+            setConcerts((list) => list.filter((c) => c.id !== concertId));
             fetchConcerts();
+            window.dispatchEvent(new Event('mz:concerts-changed'));
         } catch (err) {
             console.error('Exception handleDelete concert:', err);
             await notice({ title: 'La suppression a échoué', description: 'Erreur inattendue — réessaie.' });
@@ -165,7 +172,9 @@ function ConcertsView() {
 
     const myGroupIds = (profile?.groups || []).map((g) => g.id);
 
-    const ConcertCard = ({ concert, past }) => {
+    // Fonction de rendu (pas un composant déclaré dans le rendu : sinon chaque rendu
+    // de la page recrée un nouveau type et React remonte toutes les cartes)
+    const renderConcertCard = (concert, past) => {
         const sets = concertSets[concert.id] || [];
         const d = new Date(concert.date + 'T00:00:00');
         const soon = past ? null : countdown(concert.date);
@@ -175,6 +184,8 @@ function ConcertsView() {
             .sort((a, b) => (a.start_time || '99').localeCompare(b.start_time || '99'));
         return (
             <div
+                key={concert.id}
+                data-row
                 className={cn(
                     'group glass relative flex gap-4 rounded-xl p-5 transition-[translate,box-shadow,opacity] hover:-translate-y-0.5 hover:shadow-xl focus-within:-translate-y-0.5 focus-within:shadow-xl',
                     past && 'opacity-60 hover:opacity-90 focus-within:opacity-90'
@@ -264,7 +275,7 @@ function ConcertsView() {
                         {isAdmin && (
                             <button
                                 className="flex h-8 w-8 items-center justify-center rounded-md bg-panel text-muted-foreground transition-colors hover:text-vu focus-visible:ring-2 focus-visible:ring-ring/60"
-                                onClick={() => handleDelete(concert.id)}
+                                onClick={(e) => handleDelete(concert.id, e.currentTarget.closest('[data-row]'))}
                                 title="Supprimer"
                                 aria-label={`Supprimer le concert ${concert.name}`}
                             ><Trash2 className="h-3.5 w-3.5" /></button>
@@ -323,7 +334,7 @@ function ConcertsView() {
                                     </h2>
                                     <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
                                         {upcomingConcerts.map(concert => (
-                                            <ConcertCard key={concert.id} concert={concert} past={false} />
+                                            renderConcertCard(concert, false)
                                         ))}
                                     </div>
                                 </div>
@@ -337,7 +348,7 @@ function ConcertsView() {
                                     </h2>
                                     <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
                                         {pastConcerts.map(concert => (
-                                            <ConcertCard key={concert.id} concert={concert} past={true} />
+                                            renderConcertCard(concert, true)
                                         ))}
                                     </div>
                                 </div>
@@ -352,7 +363,7 @@ function ConcertsView() {
                 <ConcertModal
                     concert={editConcert}
                     onClose={() => { setShowCreateModal(false); setEditConcert(null); }}
-                    onSaved={() => { setShowCreateModal(false); setEditConcert(null); fetchConcerts(); }}
+                    onSaved={() => { setShowCreateModal(false); setEditConcert(null); fetchConcerts(); window.dispatchEvent(new Event('mz:concerts-changed')); }}
                     userId={user.id}
                 />
             )}

@@ -27,6 +27,7 @@ import { useRepertoireV2, updateSong, deleteSong, readLocal, writeLocal, statusO
 import { readiness } from '@/lib/setlist';
 import { formatDuration } from '@/lib/music';
 import { localDay } from '@/lib/when';
+import { collapseOut } from '@/lib/motion';
 
 const GROUP_COLORS = [
     { color: '#8B5CF6', label: 'Violet' },
@@ -241,7 +242,7 @@ export default function GroupPage() {
     // ---- répertoire
     const patchSong = (next) => setRepertoire((list) => list.map((x) => (x.id === next.id ? { ...x, ...next } : x)));
 
-    const handleDeleteSong = async (song) => {
+    const handleDeleteSong = async (song, rowEl) => {
         const ok = await confirm({
             title: `Supprimer « ${song.title} » ?`,
             description: 'Le morceau sera retiré du répertoire du groupe (avec ses paroles et accords).',
@@ -249,8 +250,10 @@ export default function GroupPage() {
             destructive: true,
         });
         if (!ok) return;
-        const { error } = await deleteSong(song.id);
+        // la ligne se replie pendant la requête
+        const [restore, { error }] = await Promise.all([collapseOut(rowEl), deleteSong(song.id)]);
         if (error) {
+            restore();
             await notice({ title: 'La suppression a échoué', description: error.message });
             return;
         }

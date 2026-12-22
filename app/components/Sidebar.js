@@ -35,6 +35,9 @@ export default function Sidebar() {
             setUpcomingConcerts(data || []);
         };
         fetchUpcoming();
+        // créé / modifié / supprimé ailleurs (page Concerts) : on recharge
+        window.addEventListener('mz:concerts-changed', fetchUpcoming);
+        return () => window.removeEventListener('mz:concerts-changed', fetchUpcoming);
     }, [pathname]);
 
     return (

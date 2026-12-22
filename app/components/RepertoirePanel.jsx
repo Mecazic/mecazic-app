@@ -115,7 +115,7 @@ function SongRow({ song, index, accent, v2, canModify, canDelete, highlight, onO
                     <button
                         type="button"
                         className={cn(iconBtn, 'hover:text-vu [@media(hover:hover)]:opacity-0 group-hover/row:opacity-100 focus-visible:opacity-100')}
-                        onClick={() => onDelete(song)}
+                        onClick={(e) => onDelete(song, e.currentTarget.closest('li'))}
                         aria-label={`Supprimer ${song.title} du répertoire`}
                         title="Supprimer"
                     >
