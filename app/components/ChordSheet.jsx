@@ -13,7 +13,7 @@
 // - `stage` : mode scène plein écran (gros texte, barre en bas, raccourcis)
 
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Minus, Plus, RotateCcw, Play, Pause, Save, Check, Loader2, Grid3x3, Printer, AudioLines } from 'lucide-react';
+import { Minus, Plus, RotateCcw, Play, Pause, Save, Check, Loader2, Grid3x3, Printer, AudioLines, Copy, X } from 'lucide-react';
 import { usePlayerOptional } from '@/app/contexts/PlayerContext';
 import { findSyncedLyrics } from '@/lib/music';
 import { alignLyrics, usableAlignment, indexAt } from '@/lib/lyricsync';
@@ -21,7 +21,7 @@ import PrintPortal from '@/app/components/PrintPortal';
 import SheetBody from '@/app/components/SheetBody';
 import ChordDiagram, { PianoDiagram } from '@/app/components/ChordDiagram';
 import { cn } from '@/lib/utils';
-import { parseSheet, transposeChord, preferFlats, guessKey, capoSuggestion, simplifyChord, latinChord, chordName } from '@/lib/chords';
+import { parseSheet, transposeChord, preferFlats, guessKey, capoSuggestion, simplifyChord, latinChord, chordName, sheetText } from '@/lib/chords';
 import { useLocalState } from '@/lib/repertoire';
 import { useMetronome } from '@/lib/metronome';
 
@@ -172,6 +172,25 @@ export default function ChordSheet({
     const latinOn = latinPref ?? sheet.latin;
     const show = (c) => (latinOn && c ? latinChord(c) : c);
     const txShown = (c) => show(tx(c));
+
+    // ---- copier la grille en texte, telle qu'affichée (tonalité, capo, notation…)
+    const [copied, setCopied] = useState(null); // 'ok' | 'error' | null
+    const copySheet = async () => {
+        const key = refKey ? show(steps ? transposeChord(refKey, steps, keyFlats) : refKey) : '';
+        const info = showChords
+            ? [key && `Tonalité ${key}`, capoValue + capoShift > 0 && `Capo ${capoValue + capoShift}`, bpm && `${bpm} BPM`].filter(Boolean).join(' · ')
+            : '';
+        const text = sheetText(sheet, { tx: txShown, showChords, title, artist, info });
+        let ok = false;
+        try {
+            await navigator.clipboard.writeText(text);
+            ok = true;
+        } catch {
+            ok = false; // presse-papiers refusé (page non sécurisée, permission)
+        }
+        setCopied(ok ? 'ok' : 'error');
+        setTimeout(() => setCopied(null), 2200);
+    };
     // accords du morceau tels qu'affichés, sans doublon (Am7 et Am → Am une seule fois)
     const shownChords = [...new Set(sheet.chords.slice(0, 24).map(tx))];
     const soundChords = [...new Set(sheet.chords.slice(0, 24).map(sounding))];
@@ -583,6 +602,18 @@ export default function ChordSheet({
 
             {!stage && (
                 <Pill className="ml-auto">
+                    <IconBtn
+                        label={copied === 'ok' ? 'Grille copiée' : copied === 'error' ? 'Copie impossible ici' : 'Copier la grille en texte, telle qu\'affichée (WhatsApp, Discord, notes)'}
+                        onClick={copySheet}
+                    >
+                        {copied === 'ok' ? (
+                            <Check className="h-3.5 w-3.5 text-chart-3 animate-in zoom-in-50 duration-200" />
+                        ) : copied === 'error' ? (
+                            <X className="h-3.5 w-3.5 text-destructive" />
+                        ) : (
+                            <Copy className="h-3.5 w-3.5" />
+                        )}
+                    </IconBtn>
                     <IconBtn label="Imprimer la grille telle qu'affichée (tonalité, accords ou paroles seules)" onClick={() => setPrinting(true)}>
                         <Printer className="h-3.5 w-3.5" />
                     </IconBtn>
