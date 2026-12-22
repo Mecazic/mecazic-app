@@ -16,7 +16,7 @@ import RepertoirePanel from '@/app/components/RepertoirePanel';
 import StageMode from '@/app/components/StageMode';
 import { cn } from '@/lib/utils';
 import {
-    Music, Users, CalendarDays, Pencil, ArrowLeft, Loader2, AlertTriangle, Mic2, ChevronRight, CalendarPlus,
+    Music, Users, CalendarDays, Pencil, ArrowLeft, Loader2, AlertTriangle, Mic2, ChevronRight, CalendarPlus, WifiOff, RotateCw,
 } from 'lucide-react';
 import { reservationsIcs, downloadIcs } from '@/lib/ics';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/app/components/ui/dialog';
@@ -110,6 +110,7 @@ function GroupView() {
         if (!loading && group?.id === id) writeCache(cacheKey, { group, members, reservations, gigs, repertoire });
     }, [cacheKey, loading, id, group, members, reservations, gigs, repertoire]);
     const [notFound, setNotFound] = useState(false);
+    const [loadError, setLoadError] = useState(false); // réseau coupé au chargement (≠ groupe supprimé)
 
     const [showAddSong, setShowAddSong] = useState(false);
     const [selectedSong, setSelectedSong] = useState(null);
@@ -175,9 +176,13 @@ function GroupView() {
 
             if (quiet && [groupRes, membersRes, resaRes, repRes, gigsRes].some((r) => r.error)) return;
             if (groupRes.error || !groupRes.data) {
-                setNotFound(true);
+                // erreur sans code = la requête n'est pas partie (réseau) : on garde ce
+                // qu'on a, sans annoncer un « groupe introuvable » qui n'est pas vrai
+                if (groupRes.error && !groupRes.error.code) setLoadError(true);
+                else setNotFound(true);
                 return;
             }
+            setLoadError(false);
             if (quiet) {
                 // morceau ajouté ou modifié par un autre membre : mis en évidence
                 const changed = firstChanged(repRef.current, repRes.data);
@@ -196,6 +201,7 @@ function GroupView() {
                     .slice(0, 5)));
         } catch (err) {
             if (quiet) return;
+            setLoadError(true);
             console.error('Erreur chargement groupe:', err);
         } finally {
             setLoading(false);
@@ -365,6 +371,16 @@ function GroupView() {
         <AppShell>
             {loading ? (
                 <GroupSkeleton />
+            ) : loadError && !group ? (
+                <div className="flex flex-col items-center gap-2 py-16 text-center" role="alert">
+                    <WifiOff className="h-12 w-12 text-muted-foreground/40" />
+                    <h3 className="font-semibold text-cream">Connexion impossible</h3>
+                    <p className="text-sm text-muted-foreground">Le groupe n&apos;a pas pu être chargé. Vérifie ta connexion.</p>
+                    <Button className="mt-3" onClick={() => { setLoadError(false); setLoading(true); fetchAll(); }}>
+                        <RotateCw className="h-4 w-4" />
+                        Réessayer
+                    </Button>
+                </div>
             ) : notFound || !group ? (
                 <div className="flex flex-col items-center gap-2 py-16 text-center">
                     <Users className="h-12 w-12 text-muted-foreground/40" />
