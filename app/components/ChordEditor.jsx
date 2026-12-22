@@ -220,6 +220,7 @@ export default function ChordEditor({ value, onChange, onFetchLyrics, songKey, c
                         <code className="rounded bg-white/[0.06] px-1 font-mono text-cream"><span className="text-signal">[Am]</span>Zom<span className="text-signal">[C]</span>bie</code>.
                         En notation française, ça marche aussi : <code className="rounded bg-white/[0.06] px-1 font-mono text-cream"><span className="text-signal">[Lam]</span></code>.
                         Une section : <code className="rounded bg-white/[0.06] px-1 font-mono text-cream">[Refrain]</code> seul sur sa ligne.
+                        Les lignes de tablature (<code className="rounded bg-white/[0.06] px-1 font-mono text-cream">e|--0--3--|</code>) restent alignées.
                     </div>
                 </div>
             )}

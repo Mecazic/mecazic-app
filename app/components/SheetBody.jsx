@@ -21,6 +21,22 @@ export default function SheetBody({ sheet, tx = (c) => c, showChords = true, lin
                 </div>
             );
         }
+        if (line.tab) {
+            // tablature : chasse fixe, un seul défilement pour tout le bloc (colonnes alignées) ;
+            // ce sont des cases, pas des accords : jamais transposée
+            if (!showChords) return null;
+            return (
+                <pre
+                    key={key}
+                    tabIndex={0}
+                    aria-label="Tablature"
+                    title="Tablature (cases, non transposée)"
+                    className="my-[0.4em] overflow-x-auto whitespace-pre rounded-md border border-white/[0.06] bg-white/[0.03] px-[0.6em] py-[0.45em] font-mono text-[0.78em] leading-[1.3] text-cream/85 outline-none focus-visible:ring-2 focus-visible:ring-signal/50 print:overflow-visible print:border-black/20 print:bg-transparent print:text-black"
+                >
+                    {line.tab.join('\n')}
+                </pre>
+            );
+        }
         if (line.chordOnly) {
             if (!showChords) return null;
             return (
