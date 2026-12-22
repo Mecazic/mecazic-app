@@ -1,6 +1,7 @@
 'use client';
 
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef, Suspense } from 'react';
+import { useSearchParams } from 'next/navigation';
 import { supabase } from '@/lib/supabase';
 import { useAuth } from '@/app/contexts/AuthContext';
 import AppShell from '@/app/components/AppShell';
@@ -12,7 +13,16 @@ import { Mic2, Plus, MapPin, Users, Clock, Pencil, Trash2, Loader2 } from 'lucid
 import { Button } from '@/app/components/ui/button';
 import { useConfirm } from '@/app/components/ui/confirm-dialog';
 
+// useSearchParams demande une frontière Suspense (rendu statique de la page)
 export default function ConcertsPage() {
+    return (
+        <Suspense fallback={null}>
+            <ConcertsView />
+        </Suspense>
+    );
+}
+
+function ConcertsView() {
     const { user, profile, groups, loading: authLoading } = useAuth();
     const [concerts, setConcerts] = useState([]);
     const [concertSets, setConcertSets] = useState({});
@@ -26,6 +36,44 @@ export default function ConcertsPage() {
     useEffect(() => {
         if (user) fetchConcerts();
     }, [user]);
+
+    // ---- Concert ouvert = dans l'URL (/concerts?c=<id>) : lien direct depuis la
+    // page d'un groupe ou la barre latérale, et le bouton « retour » du navigateur
+    // (ou du téléphone) revient à la liste au lieu de quitter la page.
+    const urlConcertId = () => (typeof window === 'undefined' ? null : new URLSearchParams(window.location.search).get('c'));
+    const pushedRef = useRef(false); // l'entrée ?c= a été ajoutée par nous depuis la liste
+    const cParam = useSearchParams().get('c');
+
+    const openConcert = (concert) => {
+        setSelectedConcert(concert);
+        if (urlConcertId() !== concert.id) {
+            window.history.pushState(null, '', `/concerts?c=${concert.id}`);
+            pushedRef.current = true;
+        }
+        window.scrollTo({ top: 0 });
+    };
+
+    const closeConcert = () => {
+        setSelectedConcert(null);
+        if (!urlConcertId()) return;
+        if (pushedRef.current) {
+            pushedRef.current = false;
+            window.history.back();
+        } else {
+            window.history.replaceState(null, '', '/concerts');
+        }
+    };
+
+    // L'URL fait foi : lien direct, lien de la barre latérale, précédent / suivant
+    useEffect(() => {
+        if (!cParam) {
+            pushedRef.current = false;
+            setSelectedConcert(null);
+            return;
+        }
+        const c = concerts.find((x) => x.id === cParam);
+        if (c) setSelectedConcert(c);
+    }, [cParam, concerts]);
 
     const fetchConcerts = async () => {
         setLoading(true);
@@ -76,7 +124,10 @@ export default function ConcertsPage() {
                 await notice({ title: 'La suppression a échoué', description: error.message });
                 return;
             }
-            if (selectedConcert?.id === concertId) setSelectedConcert(null);
+            if (selectedConcert?.id === concertId) {
+                setSelectedConcert(null);
+                window.history.replaceState(null, '', '/concerts');
+            }
             fetchConcerts();
         } catch (err) {
             console.error('Exception handleDelete concert:', err);
@@ -142,7 +193,7 @@ export default function ConcertsPage() {
                     <h3 className="truncate font-display text-base font-bold text-cream">
                         <button
                             type="button"
-                            onClick={() => setSelectedConcert(concert)}
+                            onClick={() => openConcert(concert)}
                             className="text-left outline-none after:absolute after:inset-0 after:cursor-pointer after:rounded-xl focus-visible:after:ring-2 focus-visible:after:ring-ring/60"
                         >
                             {concert.name}
@@ -203,7 +254,7 @@ export default function ConcertsPage() {
             {selectedConcert ? (
                 <ConcertDetail
                     concert={selectedConcert}
-                    onBack={() => setSelectedConcert(null)}
+                    onBack={closeConcert}
                     onRefresh={fetchConcerts}
                     groups={groups}
                     user={user}

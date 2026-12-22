@@ -11,6 +11,7 @@ import { Users, Plus, X, AlertTriangle, CheckCircle2, Music, Trash2, Loader2 } f
 import { Input } from '@/app/components/ui/input';
 import { Button } from '@/app/components/ui/button';
 import { useConfirm } from '@/app/components/ui/confirm-dialog';
+import { SafeImg } from '@/app/components/ui/safe-img';
 
 const GROUP_COLORS = [
     { color: '#8B5CF6', label: 'Violet' },
@@ -444,11 +445,7 @@ export default function GroupsPage() {
                                         className="flex h-10 w-10 shrink-0 items-center justify-center overflow-hidden rounded-md"
                                         style={{ backgroundColor: group.color + '20', color: group.color }}
                                     >
-                                        {group.avatar_url ? (
-                                            <img src={group.avatar_url} alt="" className="h-full w-full object-cover" />
-                                        ) : (
-                                            <Music className="h-5 w-5" />
-                                        )}
+                                        <SafeImg src={group.avatar_url} className="h-full w-full object-cover" fallback={<Music className="h-5 w-5" />} />
                                     </div>
                                     <div className="min-w-0">
                                         <div className="flex items-center gap-2">

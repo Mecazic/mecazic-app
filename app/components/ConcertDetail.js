@@ -10,7 +10,7 @@ import PrintSetlist from './PrintSetlist';
 import {
     DropdownMenu, DropdownMenuTrigger, DropdownMenuContent, DropdownMenuItem,
 } from '@/app/components/ui/dropdown-menu';
-import { setlistText, playedKey, moveItem } from '@/lib/setlist';
+import { setlistText, playedKey, moveItem, matchRepertoire, readiness } from '@/lib/setlist';
 import SortableRows from './SortableRows';
 import { cn } from '@/lib/utils';
 import {
@@ -20,7 +20,6 @@ import {
 } from 'lucide-react';
 import { useRepertoireV2, transposeOf, saveTransposeOf, statusOf } from '@/lib/repertoire';
 
-const normTitle = (s) => (s || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, ' ').trim();
 import { Button } from '@/app/components/ui/button';
 import { useConfirm } from '@/app/components/ui/confirm-dialog';
 
@@ -183,7 +182,7 @@ export default function ConcertDetail({ concert, onBack, onRefresh, groups, user
     const nextSongOrder = (setId) => (songs[setId] || []).reduce((m, s) => Math.max(m, s.song_order ?? -1), -1) + 1;
 
     // Morceau du répertoire correspondant à une chanson de setlist (même titre).
-    const matchSong = (set, song) => (repertoires[set.group_id] || []).find((r) => normTitle(r.title) === normTitle(song.title)) || null;
+    const matchSong = (set, song) => matchRepertoire(repertoires[set.group_id], song.title);
 
     // La setlist d'un passage, prête pour le mode scène (dans l'ordre du passage).
     const stageSongsFor = (set) => (songs[set.id] || []).map((ss) => {
@@ -414,6 +413,22 @@ export default function ConcertDetail({ concert, onBack, onRefresh, groups, user
                                                                 {songsDuration > 0 && (
                                                                     <span> · {formatDuration(songsDuration)} de musique</span>
                                                                 )}
+                                                                {(() => {
+                                                                    // Où en est le groupe ? (statuts du répertoire)
+                                                                    if (!v2) return null;
+                                                                    const r = readiness(setSongs, repertoires[set.group_id]);
+                                                                    if (!r.matched) return null;
+                                                                    const todo = r.toWork.length;
+                                                                    return (
+                                                                        <span
+                                                                            className="whitespace-nowrap font-medium"
+                                                                            style={{ color: statusOf(todo ? 'learning' : 'ready').color }}
+                                                                            title={todo ? `Pas encore prêts : ${r.toWork.join(', ')}` : 'Tous les morceaux du répertoire sont prêts'}
+                                                                        >
+                                                                            {' · '}{todo ? `${todo} à travailler` : 'prêt pour la scène'}
+                                                                        </span>
+                                                                    );
+                                                                })()}
                                                             </div>
                                                         </div>
                                                     </div>

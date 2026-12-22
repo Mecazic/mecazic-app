@@ -90,7 +90,7 @@ export default function Sidebar() {
                             {upcomingConcerts.map((c) => {
                                 const d = new Date(c.date + 'T00:00:00');
                                 return (
-                                    <Link key={c.id} href="/concerts" className="flex items-center gap-3 rounded-md px-1.5 py-1.5 transition-colors hover:bg-panel">
+                                    <Link key={c.id} href={`/concerts?c=${c.id}`} className="flex items-center gap-3 rounded-md px-1.5 py-1.5 transition-colors hover:bg-panel">
                                         <span className="flex h-10 w-9 flex-col items-center justify-center rounded-sm border border-border bg-panel">
                                             <span className="font-mono text-sm font-bold leading-none text-cream">{d.getDate()}</span>
                                             <span className="text-[9px] font-semibold tracking-wider text-signal">{monthNames[d.getMonth()]}</span>

@@ -2,6 +2,7 @@
 
 import { useState, useEffect, useCallback } from 'react';
 import { useParams, useRouter } from 'next/navigation';
+import Link from 'next/link';
 import { supabase } from '@/lib/supabase';
 import { useAuth } from '@/app/contexts/AuthContext';
 import AppShell from '@/app/components/AppShell';
@@ -13,15 +14,18 @@ import RepertoirePanel from '@/app/components/RepertoirePanel';
 import StageMode from '@/app/components/StageMode';
 import { cn } from '@/lib/utils';
 import {
-    Music, Users, CalendarDays, Pencil, ArrowLeft, Loader2, AlertTriangle,
+    Music, Users, CalendarDays, Pencil, ArrowLeft, Loader2, AlertTriangle, Mic2, ChevronRight,
 } from 'lucide-react';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/app/components/ui/dialog';
 import { Input } from '@/app/components/ui/input';
 import { Button } from '@/app/components/ui/button';
 import { ImageUpload } from '@/app/components/ui/image-upload';
+import { SafeImg } from '@/app/components/ui/safe-img';
 import { usePlayer } from '@/app/contexts/PlayerContext';
 import { useConfirm } from '@/app/components/ui/confirm-dialog';
-import { useRepertoireV2, updateSong, deleteSong, readLocal, writeLocal } from '@/lib/repertoire';
+import { useRepertoireV2, updateSong, deleteSong, readLocal, writeLocal, statusOf } from '@/lib/repertoire';
+import { readiness } from '@/lib/setlist';
+import { formatDuration } from '@/lib/music';
 
 const GROUP_COLORS = [
     { color: '#8B5CF6', label: 'Violet' },
@@ -81,6 +85,7 @@ export default function GroupPage() {
     const [group, setGroup] = useState(null);
     const [members, setMembers] = useState([]);
     const [reservations, setReservations] = useState([]);
+    const [gigs, setGigs] = useState([]); // prochains passages du groupe en concert
     const [repertoire, setRepertoire] = useState([]);
     const [loading, setLoading] = useState(true);
     const [notFound, setNotFound] = useState(false);
@@ -104,11 +109,14 @@ export default function GroupPage() {
         if (!id) return;
         try {
             const today = new Date().toISOString().split('T')[0];
-            const [groupRes, membersRes, resaRes, repRes] = await Promise.all([
+            const [groupRes, membersRes, resaRes, repRes, gigsRes] = await Promise.all([
                 supabase.from('groups').select('*').eq('id', id).single(),
                 supabase.from('group_members').select('role, profiles(id, username)').eq('group_id', id),
                 supabase.from('reservations').select('*').eq('group_id', id).gte('date', today).order('date').order('start_time').limit(10),
                 supabase.from('group_repertoire').select('*').eq('group_id', id).order('title'),
+                supabase.from('concert_sets')
+                    .select('id, start_time, duration_minutes, concerts(id, name, date, location), set_songs(id, title, duration_seconds)')
+                    .eq('group_id', id),
             ]);
 
             if (groupRes.error || !groupRes.data) {
@@ -119,6 +127,12 @@ export default function GroupPage() {
             setMembers((membersRes.data || []).filter(m => m.profiles).map(m => ({ ...m.profiles, role: m.role })));
             setReservations(resaRes.data || []);
             setRepertoire(repRes.data || []);
+            setGigs(
+                (gigsRes.data || [])
+                    .filter((g) => g.concerts?.date && g.concerts.date >= today)
+                    .sort((a, b) => a.concerts.date.localeCompare(b.concerts.date) || (a.start_time || '').localeCompare(b.start_time || ''))
+                    .slice(0, 5)
+            );
         } catch (err) {
             console.error('Erreur chargement groupe:', err);
         } finally {
@@ -300,13 +314,13 @@ export default function GroupPage() {
                     {/* Hero */}
                     <div className="glass mb-6 overflow-hidden rounded-xl">
                         <div className="relative h-28 overflow-hidden">
-                            {group.banner_url ? (
-                                <>
-                                    <img src={group.banner_url} alt="" className="h-full w-full object-cover" />
-                                    <div className="absolute inset-0" style={{ background: `linear-gradient(120deg, ${group.color}40, transparent 65%)` }} />
-                                </>
-                            ) : (
-                                <div className="h-full w-full" style={{ background: `linear-gradient(120deg, ${group.color}55 0%, ${group.color}22 45%, var(--card) 100%)` }} />
+                            <SafeImg
+                                src={group.banner_url}
+                                className="h-full w-full object-cover"
+                                fallback={<div className="h-full w-full" style={{ background: `linear-gradient(120deg, ${group.color}55 0%, ${group.color}22 45%, var(--card) 100%)` }} />}
+                            />
+                            {group.banner_url && (
+                                <div className="pointer-events-none absolute inset-0" style={{ background: `linear-gradient(120deg, ${group.color}40, transparent 65%)` }} />
                             )}
                         </div>
                         {/* relative : sans ça, la bannière (bloc positionné) est peinte
@@ -316,11 +330,7 @@ export default function GroupPage() {
                                 className="flex h-20 w-20 shrink-0 items-center justify-center overflow-hidden rounded-lg border shadow-md backdrop-blur"
                                 style={{ backgroundColor: group.color + '30', color: group.color, borderColor: group.color + '60' }}
                             >
-                                {group.avatar_url ? (
-                                    <img src={group.avatar_url} alt="" className="h-full w-full object-cover" />
-                                ) : (
-                                    <Music className="h-9 w-9" />
-                                )}
+                                <SafeImg src={group.avatar_url} className="h-full w-full object-cover" fallback={<Music className="h-9 w-9" />} />
                             </div>
                             <div className="min-w-[240px] flex-1">
                                 <div className="flex flex-wrap items-center gap-3">
@@ -406,6 +416,65 @@ export default function GroupPage() {
                         </div>
 
                         <div className="flex flex-col gap-5">
+                            {/* Prochains concerts du groupe (affiché seulement s'il y en a) */}
+                            {gigs.length > 0 && (
+                                <div className="glass rounded-xl p-5">
+                                    <div className="mb-4 flex items-center justify-between">
+                                        <h2 className="flex items-center gap-2 font-display text-base font-bold tracking-normal text-cream">
+                                            <Mic2 className="h-4 w-4 text-signal" />
+                                            Prochains concerts
+                                        </h2>
+                                    </div>
+                                    <div className="flex flex-col gap-2">
+                                        {gigs.map((g) => {
+                                            const c = g.concerts;
+                                            const d = new Date(c.date + 'T00:00:00');
+                                            const list = g.set_songs || [];
+                                            const music = list.reduce((t, x) => t + (x.duration_seconds || 0), 0);
+                                            const r = v2 ? readiness(list, repertoire) : { matched: 0, toWork: [] };
+                                            const todo = r.toWork.length;
+                                            return (
+                                                <Link
+                                                    key={g.id}
+                                                    href={`/concerts?c=${c.id}`}
+                                                    className="group flex items-center gap-3 rounded-md border border-border bg-panel px-3 py-2.5 transition-colors hover:border-white/20"
+                                                >
+                                                    <span
+                                                        className="flex h-12 w-12 shrink-0 flex-col items-center justify-center rounded-md border bg-card"
+                                                        style={{ borderColor: group.color + '50' }}
+                                                    >
+                                                        <span className="font-mono text-lg font-bold leading-none text-cream">{d.getDate()}</span>
+                                                        <span className="text-[9px] font-semibold tracking-wider text-muted-foreground">{monthNames[d.getMonth()]}</span>
+                                                    </span>
+                                                    <span className="flex min-w-0 flex-1 flex-col">
+                                                        <span className="truncate font-semibold text-cream">{c.name}</span>
+                                                        <span className="truncate font-mono text-xs text-muted-foreground">
+                                                            {dayNames[d.getDay()]}
+                                                            {g.start_time ? ` · ${g.start_time.slice(0, 5)}` : ''}
+                                                            {g.duration_minutes ? ` · ${g.duration_minutes} min` : ''}
+                                                            {c.location ? ` · ${c.location}` : ''}
+                                                        </span>
+                                                        <span className="mt-0.5 text-xs text-muted-foreground">
+                                                            <span className="whitespace-nowrap">
+                                                                {list.length
+                                                                    ? `${list.length} morceau${list.length > 1 ? 'x' : ''} · ${formatDuration(music)}`
+                                                                    : 'Setlist à faire'}
+                                                            </span>
+                                                            {r.matched > 0 && (
+                                                                <span className="whitespace-nowrap font-medium" style={{ color: statusOf(todo ? 'learning' : 'ready').color }}>
+                                                                    {' · '}{todo ? `${todo} à travailler` : 'prêt'}
+                                                                </span>
+                                                            )}
+                                                        </span>
+                                                    </span>
+                                                    <ChevronRight className="h-4 w-4 shrink-0 text-muted-foreground transition-transform group-hover:translate-x-0.5" />
+                                                </Link>
+                                            );
+                                        })}
+                                    </div>
+                                </div>
+                            )}
+
                             {/* Prochaines réservations */}
                             <div className="glass rounded-xl p-5">
                                 <div className="mb-4 flex items-center justify-between">
