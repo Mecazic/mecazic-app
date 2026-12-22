@@ -14,10 +14,12 @@ import { setlistText, playedKey, moveItem, matchRepertoire, readiness } from '@/
 import SortableRows from './SortableRows';
 import { concertIcs, programText, downloadIcs } from '@/lib/ics';
 import { cn } from '@/lib/utils';
+import { localDay, dayLabel } from '@/lib/when';
+import Link from 'next/link';
 import {
     ArrowLeft, CalendarDays, MapPin, Plus, ChevronUp, ChevronDown,
     Pencil, Trash2, Loader2, Music, MessageSquare, Mic2, ListMusic, Maximize2, PenLine,
-    MoreHorizontal, Printer, Copy, Check, AlertTriangle, GripVertical, CalendarPlus,
+    MoreHorizontal, Printer, Copy, Check, AlertTriangle, GripVertical, CalendarPlus, CalendarClock,
 } from 'lucide-react';
 import { useRepertoireV2, transposeOf, saveTransposeOf, statusOf } from '@/lib/repertoire';
 
@@ -35,6 +37,7 @@ export default function ConcertDetail({ concert, onBack, onRefresh, groups, user
     const [editSong, setEditSong] = useState(null);
     const [activeSongSetId, setActiveSongSetId] = useState(null);
     const [repertoires, setRepertoires] = useState({}); // group_id → morceaux du répertoire
+    const [rehearsals, setRehearsals] = useState({}); // group_id → réservations de salle d'ici le concert
     const [pickerSet, setPickerSet] = useState(null);
     const [stage, setStage] = useState(null); // { songs, index }
     const [printSet, setPrintSet] = useState(null);
@@ -73,6 +76,24 @@ export default function ConcertDetail({ concert, onBack, onRefresh, groups, user
             setRepertoires(byGroup);
         } else {
             setRepertoires({});
+        }
+
+        // Répétitions (réservations de la salle) de chaque groupe d'ici le concert
+        const today = localDay();
+        if (groupIds.length > 0 && concert.date >= today) {
+            const { data: resaData } = await supabase
+                .from('reservations')
+                .select('id, group_id, date, start_time, duration')
+                .in('group_id', groupIds)
+                .gte('date', today)
+                .lte('date', concert.date)
+                .order('date')
+                .order('start_time');
+            const byGroup = {};
+            (resaData || []).forEach((r) => { (byGroup[r.group_id] ||= []).push(r); });
+            setRehearsals(byGroup);
+        } else {
+            setRehearsals({});
         }
 
         // Fetch songs for all sets
@@ -471,6 +492,37 @@ export default function ConcertDetail({ concert, onBack, onRefresh, groups, user
                                                                     );
                                                                 })()}
                                                             </div>
+                                                            {concert.date >= localDay() && (() => {
+                                                                // Prochaine répét' du groupe (réservations de la salle)
+                                                                const list = rehearsals[set.group_id] || [];
+                                                                const next = list[0];
+                                                                return (
+                                                                    <div className="mt-1 flex flex-wrap items-center gap-x-1.5 text-xs text-muted-foreground">
+                                                                        <CalendarClock className="h-3 w-3 shrink-0" />
+                                                                        {next ? (
+                                                                            <>
+                                                                                <span>
+                                                                                    Répét&apos; <span className="font-medium text-cream">{dayLabel(next.date)} · {next.start_time?.slice(0, 5)}</span>
+                                                                                </span>
+                                                                                {list.length > 1 && <span>· {list.length} d&apos;ici le concert</span>}
+                                                                            </>
+                                                                        ) : (
+                                                                            <>
+                                                                                <span>Aucune répét&apos; réservée d&apos;ici là</span>
+                                                                                {canManage(set) && (
+                                                                                    <Link
+                                                                                        href="/"
+                                                                                        onClick={(e) => e.stopPropagation()}
+                                                                                        className="font-medium text-signal underline-offset-2 hover:underline"
+                                                                                    >
+                                                                                        · Réserver la salle
+                                                                                    </Link>
+                                                                                )}
+                                                                            </>
+                                                                        )}
+                                                                    </div>
+                                                                );
+                                                            })()}
                                                         </div>
                                                     </div>
                                                     <div className="ml-auto flex shrink-0 items-center gap-0.5">
