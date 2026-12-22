@@ -48,7 +48,8 @@
   --destructive: #E8431F;
   --destructive-foreground: #ECE7DE;
   --border: #2A2620;
-  --input: #2A2620;
+  /* translucide : les champs et boutons « outline » restent visibles sur le verre */
+  --input: rgba(255, 255, 255, 0.14);
   --ring: #FFAA2B;
 
   /* Couleurs de groupes / LED (calees gaffer-tape) */

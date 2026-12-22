@@ -4,11 +4,16 @@ import { useState, useEffect } from 'react';
 import { supabase } from '@/lib/supabase';
 import SetModal from './SetModal';
 import SongModal from './SongModal';
+import AddFromRepertoireModal from './AddFromRepertoireModal';
+import StageMode from './StageMode';
 import { cn } from '@/lib/utils';
 import {
     ArrowLeft, CalendarDays, MapPin, Plus, ChevronUp, ChevronDown,
-    Pencil, Trash2, Loader2, Music, MessageSquare, Mic2,
+    Pencil, Trash2, Loader2, Music, MessageSquare, Mic2, ListMusic, Maximize2, PenLine,
 } from 'lucide-react';
+import { useRepertoireV2, transposeOf, saveTransposeOf } from '@/lib/repertoire';
+
+const normTitle = (s) => (s || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, ' ').trim();
 import { Button } from '@/app/components/ui/button';
 import { useConfirm } from '@/app/components/ui/confirm-dialog';
 
@@ -22,6 +27,11 @@ export default function ConcertDetail({ concert, onBack, onRefresh, groups, user
     const [showSongModal, setShowSongModal] = useState(false);
     const [editSong, setEditSong] = useState(null);
     const [activeSongSetId, setActiveSongSetId] = useState(null);
+    const [repertoires, setRepertoires] = useState({}); // group_id → morceaux du répertoire
+    const [pickerSet, setPickerSet] = useState(null);
+    const [stage, setStage] = useState(null); // { songs, index }
+    const [, setTick] = useState(0);
+    const v2 = useRepertoireV2();
     const isAdmin = profile?.role === 'admin';
     const { confirm, notice, confirmUi } = useConfirm();
 
@@ -38,6 +48,17 @@ export default function ConcertDetail({ concert, onBack, onRefresh, groups, user
             .order('set_order');
 
         setSets(setsData || []);
+
+        // Répertoires des groupes à l'affiche : setlist depuis le répertoire + mode scène
+        const groupIds = [...new Set((setsData || []).map((s) => s.group_id).filter(Boolean))];
+        if (groupIds.length > 0) {
+            const { data: repData } = await supabase.from('group_repertoire').select('*').in('group_id', groupIds);
+            const byGroup = {};
+            (repData || []).forEach((r) => { (byGroup[r.group_id] ||= []).push(r); });
+            setRepertoires(byGroup);
+        } else {
+            setRepertoires({});
+        }
 
         // Fetch songs for all sets
         const setIds = (setsData || []).map(s => s.id);
@@ -139,6 +160,22 @@ export default function ConcertDetail({ concert, onBack, onRefresh, groups, user
             await supabase.from('set_songs').update({ song_order: u.song_order }).eq('id', u.id);
         }
         fetchSets();
+    };
+
+    // Morceau du répertoire correspondant à une chanson de setlist (même titre).
+    const matchSong = (set, song) => (repertoires[set.group_id] || []).find((r) => normTitle(r.title) === normTitle(song.title)) || null;
+
+    // La setlist d'un passage, prête pour le mode scène (dans l'ordre du passage).
+    const stageSongsFor = (set) => (songs[set.id] || []).map((ss) => {
+        const r = matchSong(set, ss);
+        const extra = [ss.assignments && `Qui joue quoi : ${ss.assignments}`, ss.notes].filter(Boolean).join('\n');
+        if (r) return { ...r, notes: [extra, r.notes].filter(Boolean).join('\n') };
+        return { id: `set-${ss.id}`, title: ss.title, artist: set.groups?.name || '', lyrics: '', notes: extra, duration_seconds: ss.duration_seconds };
+    });
+
+    const openStage = (set, index = 0) => {
+        const list = stageSongsFor(set);
+        if (list.length) setStage({ songs: list, index });
     };
 
     const formatDuration = (seconds) => {
@@ -405,18 +442,31 @@ export default function ConcertDetail({ concert, onBack, onRefresh, groups, user
                                                         <h4 className="font-display text-sm font-semibold tracking-normal text-cream">
                                                             Setlist
                                                         </h4>
-                                                        <Button
-                                                            size="sm"
-                                                            variant="outline"
-                                                            onClick={() => {
-                                                                setActiveSongSetId(set.id);
-                                                                setEditSong(null);
-                                                                setShowSongModal(true);
-                                                            }}
-                                                        >
-                                                            <Plus className="h-3.5 w-3.5" />
-                                                            Chanson
-                                                        </Button>
+                                                        <div className="flex flex-wrap items-center justify-end gap-1.5">
+                                                            {setSongs.length > 0 && (
+                                                                <Button size="sm" variant="ghost" onClick={() => openStage(set, 0)} title="Jouer la setlist en plein écran (paroles, accords)">
+                                                                    <Maximize2 className="h-3.5 w-3.5" />
+                                                                    <span className="hidden sm:inline">Mode scène</span>
+                                                                </Button>
+                                                            )}
+                                                            <Button
+                                                                size="sm"
+                                                                variant="outline"
+                                                                onClick={() => {
+                                                                    setActiveSongSetId(set.id);
+                                                                    setEditSong(null);
+                                                                    setShowSongModal(true);
+                                                                }}
+                                                                title="Saisir une chanson à la main"
+                                                            >
+                                                                <PenLine className="h-3.5 w-3.5" />
+                                                                <span className="hidden sm:inline">Saisir</span>
+                                                            </Button>
+                                                            <Button size="sm" onClick={() => setPickerSet(set)}>
+                                                                <ListMusic className="h-3.5 w-3.5" />
+                                                                Depuis le répertoire
+                                                            </Button>
+                                                        </div>
                                                     </div>
 
                                                     {setSongs.length === 0 ? (
@@ -443,6 +493,15 @@ export default function ConcertDetail({ concert, onBack, onRefresh, groups, user
                                                                             </div>
                                                                         )}
                                                                     </div>
+                                                                    {matchSong(set, song)?.lyrics?.trim() ? (
+                                                                        <button
+                                                                            type="button"
+                                                                            className={cn(iconBtn, 'text-signal/80 hover:text-signal')}
+                                                                            onClick={() => openStage(set, songIdx)}
+                                                                            title="Paroles et accords en plein écran"
+                                                                            aria-label={`Mode scène : ${song.title}`}
+                                                                        ><Maximize2 className="h-3.5 w-3.5" /></button>
+                                                                    ) : null}
                                                                     <div className="shrink-0 font-mono text-sm font-semibold text-muted-foreground">
                                                                         {formatDuration(song.duration_seconds)}
                                                                     </div>
@@ -508,10 +567,39 @@ export default function ConcertDetail({ concert, onBack, onRefresh, groups, user
             )}
 
             {confirmUi}
+            {pickerSet && (
+                <AddFromRepertoireModal
+                    setId={pickerSet.id}
+                    groupName={pickerSet.groups?.name || 'ce groupe'}
+                    accent={pickerSet.groups?.color || '#FFAA2B'}
+                    repertoire={repertoires[pickerSet.group_id] || []}
+                    existingSongs={songs[pickerSet.id] || []}
+                    setDurationMinutes={pickerSet.duration_minutes}
+                    onClose={() => setPickerSet(null)}
+                    onSaved={() => { setPickerSet(null); fetchSets(); }}
+                />
+            )}
+            {stage && (
+                <StageMode
+                    songs={stage.songs}
+                    index={stage.index}
+                    onIndexChange={(index) => setStage((st) => ({ ...st, index }))}
+                    onClose={() => setStage(null)}
+                    transposeFor={(song) => transposeOf(song, v2)}
+                    onSaveTranspose={async (song, steps) => {
+                        if (String(song.id).startsWith('set-')) return;
+                        await saveTransposeOf(song, steps, v2);
+                        setStage((st) => st && ({ ...st, songs: st.songs.map((x) => (x.id === song.id ? { ...x, transpose: steps } : x)) }));
+                        setTick((t) => t + 1);
+                    }}
+                    saveLabel={v2 ? 'Pour le groupe' : 'Mémoriser'}
+                />
+            )}
             {showSongModal && (
                 <SongModal
                     setId={activeSongSetId}
                     song={editSong}
+                    repertoire={repertoires[sets.find((x) => x.id === activeSongSetId)?.group_id] || []}
                     currentOrder={(songs[activeSongSetId] || []).length}
                     onClose={() => { setShowSongModal(false); setEditSong(null); }}
                     onSaved={() => { setShowSongModal(false); setEditSong(null); fetchSets(); }}
