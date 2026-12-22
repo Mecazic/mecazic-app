@@ -17,9 +17,10 @@ import { youtubeId } from '@/lib/youtube';
 import { insertSong, useRepertoireV2, STATUSES } from '@/lib/repertoire';
 import { cn } from '@/lib/utils';
 
-export default function AddRepertoireSongModal({ groupId, existingSongs = [], onClose, onSaved, onImported }) {
+// initialQuery : recherche lancée à l'ouverture (ex. un titre de setlist hors répertoire)
+export default function AddRepertoireSongModal({ groupId, existingSongs = [], initialQuery = '', onClose, onSaved, onImported }) {
     const v2 = useRepertoireV2();
-    const [query, setQuery] = useState('');
+    const [query, setQuery] = useState(initialQuery);
     const [results, setResults] = useState([]);
     const [searching, setSearching] = useState(false);
     const [searchError, setSearchError] = useState(false);

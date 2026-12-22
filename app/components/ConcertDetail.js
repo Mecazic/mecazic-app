@@ -5,6 +5,7 @@ import { supabase } from '@/lib/supabase';
 import SetModal from './SetModal';
 import SongModal from './SongModal';
 import AddFromRepertoireModal from './AddFromRepertoireModal';
+import AddRepertoireSongModal from './AddRepertoireSongModal';
 import StageMode from './StageMode';
 import PrintSetlist from './PrintSetlist';
 import PrintSongbook from './PrintSongbook';
@@ -45,6 +46,7 @@ export default function ConcertDetail({ concert, onBack, onRefresh, groups, user
     const [stage, setStage] = useState(null); // { songs, index }
     const [printSet, setPrintSet] = useState(null);
     const [bookSet, setBookSet] = useState(null);
+    const [repAdd, setRepAdd] = useState(null); // { set, song } : chanson de setlist à ajouter au répertoire
     const [copiedSet, setCopiedSet] = useState(null);
     const [copiedProgram, setCopiedProgram] = useState(false);
     const [, setTick] = useState(0);
@@ -248,6 +250,23 @@ export default function ConcertDetail({ concert, onBack, onRefresh, groups, user
             note: [ss.assignments && `Qui joue quoi : ${ss.assignments}`, ss.notes].filter(Boolean).join(' — '),
         };
     });
+    // Chanson de setlist ajoutée au répertoire : la ligne s'y rattache tout de suite
+    // (titre de la setlist aligné sur celui du répertoire s'il diffère : « Highway
+    // to Hel » → « Highway to Hell »), d'où tonalité, statut, grille et mode scène.
+    const repertoireAdded = async (created) => {
+        const target = repAdd;
+        setRepAdd(null);
+        if (!created || !target) return;
+        const list = Array.isArray(created) ? created : [created];
+        setRepertoires((m) => ({ ...m, [target.set.group_id]: [...(m[target.set.group_id] || []), ...list] }));
+        if (Array.isArray(created)) return; // liste collée : ajout seulement, pas de renommage
+        const rep = created;
+        if (matchRepertoire([rep], target.song.title)) return;
+        const { error } = await supabase.from('set_songs').update({ title: rep.title }).eq('id', target.song.id);
+        if (error) { console.error('Renommage de la chanson de setlist :', error); return; }
+        setSongs((m) => ({ ...m, [target.set.id]: (m[target.set.id] || []).map((s) => (s.id === target.song.id ? { ...s, title: rep.title } : s)) }));
+    };
+
     const hasSheets = (set) => (songs[set.id] || []).some((ss) => (matchSong(set, ss)?.lyrics || '').trim());
 
     const copySetlist = async (set) => {
@@ -711,7 +730,20 @@ export default function ConcertDetail({ concert, onBack, onRefresh, groups, user
                                                                             <span className="text-sm font-semibold text-cream">{song.title}</span>
                                                                             {(() => {
                                                                                 const rep = matchSong(set, song);
-                                                                                if (!rep) return null;
+                                                                                if (!rep) {
+                                                                                    return canManage(set) ? (
+                                                                                        <button
+                                                                                            type="button"
+                                                                                            onClick={() => setRepAdd({ set, song })}
+                                                                                            className="flex h-5 items-center gap-1 rounded-full border border-dashed border-white/20 px-2 text-[11px] font-medium text-muted-foreground transition-colors hover:border-signal/50 hover:text-signal"
+                                                                                            title="Pas dans le répertoire du groupe : l'ajouter (paroles, tonalité, mode scène)"
+                                                                                            aria-label={`Ajouter ${song.title} au répertoire`}
+                                                                                        >
+                                                                                            <Plus className="h-3 w-3" />
+                                                                                            Répertoire
+                                                                                        </button>
+                                                                                    ) : null;
+                                                                                }
                                                                                 const key = playedKey(rep, transposeOf(rep, v2));
                                                                                 const st = v2 && rep.status && rep.status !== 'ready' ? statusOf(rep.status) : null;
                                                                                 return (
@@ -836,6 +868,16 @@ export default function ConcertDetail({ concert, onBack, onRefresh, groups, user
                     subtitle={concert.name}
                     songs={songbookFor(bookSet)}
                     onDone={() => setBookSet(null)}
+                />
+            )}
+            {repAdd && (
+                <AddRepertoireSongModal
+                    groupId={repAdd.set.group_id}
+                    existingSongs={repertoires[repAdd.set.group_id] || []}
+                    initialQuery={repAdd.song.title}
+                    onClose={() => setRepAdd(null)}
+                    onSaved={repertoireAdded}
+                    onImported={repertoireAdded}
                 />
             )}
             {pickerSet && (

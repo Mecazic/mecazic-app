@@ -33,6 +33,7 @@ Plateforme web de gestion de l'association musique **Mecazic** de l'ISAE-Supmeca
 - Tonalité déduite des accords quand elle n'est pas saisie (un clic pour l'enregistrer)
 - Capodastre : jouer la grille avec un capo (les accords et diagrammes deviennent les formes à jouer) et suggestion du capo aux formes les plus faciles (Bb Eb F Gm → « Capo 3 ? » : G C D Em)
 - Ordre de la setlist au glisser-déposer (souris, tactile, clavier) ; état de préparation par passage (« 2 à travailler ») ; setlist copiable (WhatsApp) et imprimable
+- Chanson de setlist hors répertoire : « + Répertoire » l'ajoute (recherche lancée avec son titre, pochette, durée, paroles) et la ligne s'y rattache aussitôt (tonalité, statut, mode scène ; titre aligné sur celui du répertoire)
 - Carnet du set : toutes les grilles d'un passage imprimées d'un coup, une par page, dans l'ordre de la setlist et dans la tonalité du groupe (capo, BPM, « qui joue quoi » ; morceaux sans grille listés à la fin)
 - Page de chaque groupe : ses prochains concerts, avec lien direct (`/concerts?c=<id>`) ; le bouton retour du navigateur revient à la liste
 - « Ajouter à mon agenda » (fichier .ics : Google Agenda, Apple Calendrier, Outlook, avec ton heure de passage) et « Copier le programme » du concert entier
