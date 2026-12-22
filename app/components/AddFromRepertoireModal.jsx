@@ -86,7 +86,8 @@ export default function AddFromRepertoireModal({
         if (!picked.length) return;
         setSaving(true);
         setError('');
-        const base = existingSongs.length;
+        // à la suite du plus grand numéro d'ordre (il peut y avoir des trous après une suppression)
+        const base = existingSongs.reduce((m, s) => Math.max(m, s.song_order ?? -1), -1) + 1;
         const rows = picked.map((id, i) => {
             const s = repertoire.find((x) => x.id === id);
             return {

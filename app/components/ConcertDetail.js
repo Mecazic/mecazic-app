@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { supabase } from '@/lib/supabase';
 import SetModal from './SetModal';
 import SongModal from './SongModal';
@@ -47,8 +47,11 @@ export default function ConcertDetail({ concert, onBack, onRefresh, groups, user
         fetchSets();
     }, [concert.id]);
 
+    // La roue n'apparaît qu'au premier chargement : ensuite on rafraîchit en silence
+    // (sinon tout le programme clignote à chaque déplacement ou suppression).
+    const firstLoad = useRef(true);
     const fetchSets = async () => {
-        setLoading(true);
+        if (firstLoad.current) setLoading(true);
         const { data: setsData } = await supabase
             .from('concert_sets')
             .select('*, groups(name, color)')
@@ -88,6 +91,7 @@ export default function ConcertDetail({ concert, onBack, onRefresh, groups, user
         }
 
         setLoading(false);
+        firstLoad.current = false;
     };
 
     const handleDeleteSet = async (setId) => {
@@ -121,10 +125,13 @@ export default function ConcertDetail({ concert, onBack, onRefresh, groups, user
             destructive: true,
         });
         if (!ok) return;
+        const before = songs;
+        setSongs((m) => Object.fromEntries(Object.entries(m).map(([k, list]) => [k, list.filter((x) => x.id !== songId)])));
         try {
             const { error } = await supabase.from('set_songs').delete().eq('id', songId);
             if (error) {
                 console.error('Erreur suppression chanson:', error);
+                setSongs(before);
                 await notice({ title: 'La suppression a échoué', description: error.message });
                 return;
             }
@@ -135,40 +142,45 @@ export default function ConcertDetail({ concert, onBack, onRefresh, groups, user
         }
     };
 
-    const handleMoveSet = async (setId, direction) => {
-        const idx = sets.findIndex(s => s.id === setId);
-        if (idx === -1) return;
+    // Déplacement : on réordonne localement tout de suite, puis on renumérote
+    // toute la liste en base (0, 1, 2…) → plus de doublons d'ordre qui bloquent ↑/↓.
+    const reorder = (list, idx, direction, field) => {
         const swapIdx = idx + direction;
-        if (swapIdx < 0 || swapIdx >= sets.length) return;
+        if (idx < 0 || swapIdx < 0 || swapIdx >= list.length) return null;
+        const next = [...list];
+        [next[idx], next[swapIdx]] = [next[swapIdx], next[idx]];
+        const changed = [];
+        const renumbered = next.map((item, i) => {
+            if (item[field] !== i) changed.push({ id: item.id, value: i });
+            return { ...item, [field]: i };
+        });
+        return { renumbered, changed };
+    };
 
-        const updates = [
-            { id: sets[idx].id, set_order: sets[swapIdx].set_order },
-            { id: sets[swapIdx].id, set_order: sets[idx].set_order },
-        ];
-
-        for (const u of updates) {
-            await supabase.from('concert_sets').update({ set_order: u.set_order }).eq('id', u.id);
-        }
+    const persistOrder = async (table, field, changed) => {
+        const results = await Promise.all(changed.map((c) => supabase.from(table).update({ [field]: c.value }).eq('id', c.id)));
+        const failed = results.find((r) => r.error);
+        if (failed) await notice({ title: 'Le déplacement n\'a pas été enregistré', description: failed.error.message });
         fetchSets();
+    };
+
+    const handleMoveSet = async (setId, direction) => {
+        const r = reorder(sets, sets.findIndex((s) => s.id === setId), direction, 'set_order');
+        if (!r) return;
+        setSets(r.renumbered);
+        await persistOrder('concert_sets', 'set_order', r.changed);
     };
 
     const handleMoveSong = async (setId, songId, direction) => {
-        const setSongsList = songs[setId] || [];
-        const idx = setSongsList.findIndex(s => s.id === songId);
-        if (idx === -1) return;
-        const swapIdx = idx + direction;
-        if (swapIdx < 0 || swapIdx >= setSongsList.length) return;
-
-        const updates = [
-            { id: setSongsList[idx].id, song_order: setSongsList[swapIdx].song_order },
-            { id: setSongsList[swapIdx].id, song_order: setSongsList[idx].song_order },
-        ];
-
-        for (const u of updates) {
-            await supabase.from('set_songs').update({ song_order: u.song_order }).eq('id', u.id);
-        }
-        fetchSets();
+        const list = songs[setId] || [];
+        const r = reorder(list, list.findIndex((s) => s.id === songId), direction, 'song_order');
+        if (!r) return;
+        setSongs((m) => ({ ...m, [setId]: r.renumbered }));
+        await persistOrder('set_songs', 'song_order', r.changed);
     };
+
+    // Prochain numéro d'ordre libre d'une setlist (après le plus grand, pas « la longueur »)
+    const nextSongOrder = (setId) => (songs[setId] || []).reduce((m, s) => Math.max(m, s.song_order ?? -1), -1) + 1;
 
     // Morceau du répertoire correspondant à une chanson de setlist (même titre).
     const matchSong = (set, song) => (repertoires[set.group_id] || []).find((r) => normTitle(r.title) === normTitle(song.title)) || null;
@@ -637,7 +649,7 @@ export default function ConcertDetail({ concert, onBack, onRefresh, groups, user
                     concertId={concert.id}
                     set={editSet}
                     groups={groups}
-                    currentOrder={sets.length}
+                    currentOrder={sets.reduce((m, x) => Math.max(m, x.set_order ?? -1), -1) + 1}
                     onClose={() => { setShowSetModal(false); setEditSet(null); }}
                     onSaved={() => { setShowSetModal(false); setEditSet(null); fetchSets(); onRefresh(); }}
                 />
@@ -688,7 +700,7 @@ export default function ConcertDetail({ concert, onBack, onRefresh, groups, user
                     setId={activeSongSetId}
                     song={editSong}
                     repertoire={repertoires[sets.find((x) => x.id === activeSongSetId)?.group_id] || []}
-                    currentOrder={(songs[activeSongSetId] || []).length}
+                    currentOrder={nextSongOrder(activeSongSetId)}
                     onClose={() => { setShowSongModal(false); setEditSong(null); }}
                     onSaved={() => { setShowSongModal(false); setEditSong(null); fetchSets(); }}
                 />
