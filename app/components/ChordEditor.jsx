@@ -8,7 +8,7 @@
 // - palette d'accords : on clique dans les paroles, puis sur « Am » → [Am]
 //   inséré au curseur (accords déjà utilisés + accords de la tonalité)
 
-import { memo, useDeferredValue, useMemo, useRef, useState, useSyncExternalStore } from 'react';
+import { memo, useDeferredValue, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { Wand2, Download, Loader2, HelpCircle, Check, ListTree, Undo2 } from 'lucide-react';
 import ChordSheet from '@/app/components/ChordSheet';
 import { looksLikeChordsOverLyrics, chordsOverLyricsToChordPro, parseSheet, keyChords, sectionLabel, chordName, latinChord, soundingKey, structureLyrics } from '@/lib/chords';
@@ -156,13 +156,17 @@ export default function ChordEditor({ value, onChange, onFetchLyrics, songKey, c
         flash('Accords convertis.');
     };
 
+    // texte à jour à l'arrivée des paroles (ce qui a été tapé pendant la recherche est gardé)
+    const latest = useRef(value);
+    useEffect(() => { latest.current = value; }, [value]);
     const fetchLyrics = async () => {
         if (!onFetchLyrics) return;
         setFetching(true);
         try {
             const res = await onFetchLyrics();
             if (res?.lyrics) {
-                onChange(value.trim() ? `${value.trim()}\n\n${res.lyrics}` : res.lyrics);
+                const now = latest.current;
+                onChange(now.trim() ? `${now.trim()}\n\n${res.lyrics}` : res.lyrics);
                 flash(`Paroles trouvées (${res.source}).`);
             } else {
                 flash('Aucune parole trouvée pour ce titre. Tu peux les coller à la main.');

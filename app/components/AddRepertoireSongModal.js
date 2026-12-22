@@ -76,12 +76,14 @@ export default function AddRepertoireSongModal({ groupId, existingSongs = [], in
 
     const startLyrics = (song) => {
         setLyricsState({ state: 'loading' });
+        // morceau changé entre-temps : la réponse de l'ancien n'affiche plus rien
+        const current = () => lyricsPromise.current === p;
         const p = findLyrics(song)
             .then((res) => {
-                setLyricsState(res ? { state: 'found', ...res } : { state: 'none' });
+                if (current()) setLyricsState(res ? { state: 'found', ...res } : { state: 'none' });
                 return res;
             })
-            .catch(() => { setLyricsState({ state: 'error' }); return null; });
+            .catch(() => { if (current()) setLyricsState({ state: 'error' }); return null; });
         lyricsPromise.current = p;
         return p;
     };
