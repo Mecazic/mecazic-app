@@ -10,7 +10,7 @@ import {
 } from 'lucide-react';
 import { Button } from '@/app/components/ui/button';
 import StatusPill from '@/app/components/StatusPill';
-import { useCover, STATUSES, statusOf, transposeOf } from '@/lib/repertoire';
+import { useCover, useKeyName, STATUSES, statusOf, transposeOf } from '@/lib/repertoire';
 import PrintSongbook from '@/app/components/PrintSongbook';
 import { formatDuration, findLyrics } from '@/lib/music';
 import { youtubeId } from '@/lib/youtube';
@@ -39,6 +39,7 @@ function SongRow({ song, index, accent, v2, canModify, canDelete, highlight, onO
     const vid = youtubeId(song.youtube_url);
     const lyrics = Boolean(song.lyrics?.trim());
     const chords = hasChordsIn(song.lyrics);
+    const keyName = useKeyName();
     const iconBtn = 'flex h-8 w-8 items-center justify-center rounded-lg text-muted-foreground transition-colors hover:bg-white/[0.07] hover:text-cream focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/60';
 
     return (
@@ -76,7 +77,7 @@ function SongRow({ song, index, accent, v2, canModify, canDelete, highlight, onO
                         <span className="truncate">{song.artist || 'Compo du groupe'}</span>
                         {(song.song_key || song.bpm) && (
                             <span className="hidden shrink-0 font-mono text-[11px] text-muted-foreground/80 md:inline">
-                                {song.song_key ? `· ${song.song_key}` : ''}{song.bpm ? ` · ${song.bpm} bpm` : ''}
+                                {song.song_key ? `· ${keyName(song.song_key)}` : ''}{song.bpm ? ` · ${song.bpm} bpm` : ''}
                             </span>
                         )}
                     </span>

@@ -6,8 +6,10 @@
 
 import PrintPortal from '@/app/components/PrintPortal';
 import { fmt } from '@/lib/setlist';
+import { useKeyName } from '@/lib/repertoire';
 
 export default function PrintSetlist({ concertName, date, groupName, startTime, durationMinutes, items, auto = true, onDone }) {
+    const keyName = useKeyName();
     const total = items.reduce((t, it) => t + (it.song.duration_seconds || 0), 0);
     // plus il y a de morceaux, plus on resserre (une seule page A4)
     const big = items.length <= 10 ? 30 : items.length <= 15 ? 24 : 19;
@@ -32,7 +34,7 @@ export default function PrintSetlist({ concertName, date, groupName, startTime, 
                                 )}
                             </span>
                             <span className="print-side">
-                                {it.key && <span className="print-key">{it.key}</span>}
+                                {it.key && <span className="print-key">{keyName(it.key)}</span>}
                                 {it.rep?.bpm ? <span>{it.rep.bpm}</span> : null}
                                 {it.rep?.capo ? <span>capo {it.rep.capo}</span> : null}
                                 <span>{fmt(it.song.duration_seconds)}</span>

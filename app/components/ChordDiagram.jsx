@@ -5,7 +5,8 @@
 
 import { guitarShape, chordNotes } from '@/lib/chordShapes';
 
-export default function ChordDiagram({ name }) {
+// label : nom affiché (notation Do Ré Mi possible) ; name sert à trouver le doigté
+export default function ChordDiagram({ name, label = name }) {
     const shape = guitarShape(name);
     const sx = 10; // écart entre cordes
     const sy = 13; // hauteur d'une case
@@ -17,9 +18,9 @@ export default function ChordDiagram({ name }) {
 
     return (
         <figure className="flex w-[74px] shrink-0 flex-col items-center gap-1">
-            <figcaption className="font-mono text-xs font-semibold text-signal">{name}</figcaption>
+            <figcaption className="font-mono text-xs font-semibold text-signal">{label}</figcaption>
             {shape ? (
-                <svg width={width} height={height} viewBox={`0 0 ${width} ${height}`} role="img" aria-label={`Doigté de ${name}`}>
+                <svg width={width} height={height} viewBox={`0 0 ${width} ${height}`} role="img" aria-label={`Doigté de ${label}`}>
                     {/* sillet ou numéro de case */}
                     {shape.base === 1 ? (
                         <rect x={left - 1} y={top - 3} width={sx * 5 + 2} height={3} rx={1} fill="var(--cream)" opacity="0.85" />
@@ -74,7 +75,7 @@ const BLACK_LEFT = { 1: 0, 3: 1, 6: 3, 8: 4, 10: 5 }; // touche blanche à gauch
 const BASS = '#22D3EE';
 
 // Clavier de 2 octaves : notes de l'accord en orange, basse d'un accord « slash » en cyan.
-export function PianoDiagram({ name }) {
+export function PianoDiagram({ name, label = name, noteName = (n) => n }) {
     const info = chordNotes(name);
     const w = 7;
     const h = 40;
@@ -96,16 +97,16 @@ export function PianoDiagram({ name }) {
     }
     return (
         <figure className="flex w-[108px] shrink-0 flex-col items-center gap-1">
-            <figcaption className="font-mono text-xs font-semibold text-signal">{name}</figcaption>
+            <figcaption className="font-mono text-xs font-semibold text-signal">{label}</figcaption>
             {info ? (
                 <>
-                    <svg width={width + 1} height={h + 1} viewBox={`0 0 ${width + 1} ${h + 1}`} role="img" aria-label={`Notes de ${name} : ${info.names.join(', ')}`}>
+                    <svg width={width + 1} height={h + 1} viewBox={`0 0 ${width + 1} ${h + 1}`} role="img" aria-label={`Notes de ${label} : ${info.names.map(noteName).join(', ')}`}>
                         {whites}
                         {blacks}
                     </svg>
                     <span className="font-mono text-[10px] text-muted-foreground">
                         {info.names.map((n, i) => (
-                            <span key={i} style={info.bass !== null && i === 0 ? { color: BASS } : undefined}>{i ? ' ' : ''}{n}</span>
+                            <span key={i} style={info.bass !== null && i === 0 ? { color: BASS } : undefined}>{i ? ' ' : ''}{noteName(n)}</span>
                         ))}
                     </span>
                 </>

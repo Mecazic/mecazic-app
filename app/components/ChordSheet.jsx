@@ -21,7 +21,7 @@ import PrintPortal from '@/app/components/PrintPortal';
 import SheetBody from '@/app/components/SheetBody';
 import ChordDiagram, { PianoDiagram } from '@/app/components/ChordDiagram';
 import { cn } from '@/lib/utils';
-import { parseSheet, transposeChord, preferFlats, isChord, guessKey, capoSuggestion, simplifyChord } from '@/lib/chords';
+import { parseSheet, transposeChord, preferFlats, guessKey, capoSuggestion, simplifyChord, latinChord, chordName } from '@/lib/chords';
 import { useLocalState } from '@/lib/repertoire';
 import { useMetronome } from '@/lib/metronome';
 
@@ -100,6 +100,7 @@ export default function ChordSheet({
     const [sizeIdx, setSizeIdx] = useLocalState(stage ? 'stage:size' : 'sheet:size', stage ? 4 : 1);
     const [lyricsOnly, setLyricsOnly] = useLocalState('sheet:lyricsOnly', false);
     const [simple, setSimple] = useLocalState('sheet:simple', false); // accords simplifiés (débutants)
+    const [latinPref, setLatinPref] = useLocalState('sheet:latin', null); // Do Ré Mi ; null = comme la grille est écrite
     const [showDiagrams, setShowDiagrams] = useLocalState('sheet:diagrams', false);
     const [instrument, setInstrument] = useLocalState('sheet:instrument', 'guitar'); // guitar | piano
     const [scrolling, setScrolling] = useState(false);
@@ -148,7 +149,7 @@ export default function ChordSheet({
 
     // Tonalité de référence : celle saisie, sinon {key:} du ChordPro, sinon celle
     // déduite des accords (guessKey), sinon le 1er accord.
-    const declaredKey = songKey && isChord(songKey) ? songKey : (sheet.meta.key && isChord(sheet.meta.key) ? sheet.meta.key : '');
+    const declaredKey = chordName(songKey) || chordName(sheet.meta.key) || '';
     const refKey = declaredKey || guessed || sheet.chords[0] || '';
     // Capodastre : la grille est écrite pour `capoValue` (0 = accords réels).
     // capoShift déplace le capo ; les accords affichés deviennent les formes à jouer
@@ -167,6 +168,10 @@ export default function ChordSheet({
     const soundSteps = steps + capoValue;
     const soundFlats = preferFlats({ key: refKey, steps: soundSteps, chords: sheet.chords });
     const sounding = (c) => plain(soundSteps ? transposeChord(c, soundSteps, soundFlats) : c);
+    // Notation à l'écran (Do Ré Mi ou C D E) : seulement l'affichage, le calcul reste en C D E
+    const latinOn = latinPref ?? sheet.latin;
+    const show = (c) => (latinOn && c ? latinChord(c) : c);
+    const txShown = (c) => show(tx(c));
     // accords du morceau tels qu'affichés, sans doublon (Am7 et Am → Am une seule fois)
     const shownChords = [...new Set(sheet.chords.slice(0, 24).map(tx))];
     const soundChords = [...new Set(sheet.chords.slice(0, 24).map(sounding))];
@@ -362,7 +367,7 @@ export default function ChordSheet({
 
     const stepLabel = steps === 0 ? '±0' : steps > 0 ? `+${steps}` : `${steps}`;
     const keyLabel = refKey
-        ? (steps ? `${refKey} → ${transposeChord(refKey, steps, keyFlats)}` : refKey)
+        ? (steps ? `${show(refKey)} → ${show(transposeChord(refKey, steps, keyFlats))}` : show(refKey))
         : stepLabel;
 
     // ------------------------------------------------------------------ barre d'outils
@@ -437,6 +442,14 @@ export default function ChordSheet({
                             <span className="mx-0.5 h-4 w-px bg-white/10" aria-hidden="true" />
                             <IconBtn label={simple ? 'Revenir aux accords complets' : 'Accords simplifiés pour débuter (Am7 → Am, G/B → G, Cadd9 → C)'} active={simple} onClick={() => setSimple((v) => !v)}>
                                 <span className="px-1 text-[11px] font-semibold">Simples</span>
+                            </IconBtn>
+                        </>
+                    )}
+                    {!lyricsOnly && (
+                        <>
+                            <span className="mx-0.5 h-4 w-px bg-white/10" aria-hidden="true" />
+                            <IconBtn label={latinOn ? 'Notation anglaise (Am, C, G)' : 'Notation française (Lam, Do, Sol)'} active={latinOn} onClick={() => setLatinPref(!latinOn)}>
+                                <span className="px-1 text-[11px] font-semibold">Do Ré</span>
                             </IconBtn>
                         </>
                     )}
@@ -551,7 +564,7 @@ export default function ChordSheet({
                             type="button"
                             onClick={() => setCapoShift(capoTip.capo - capoValue)}
                             className="ml-0.5 flex h-7 items-center rounded-md bg-signal/15 px-2 text-[11px] font-semibold text-signal transition-colors hover:bg-signal/25 animate-in fade-in duration-300"
-                            title={`Formes plus faciles : ${capoTip.shapes.join(' ')}`}
+                            title={`Formes plus faciles : ${capoTip.shapes.map(show).join(' ')}`}
                         >
                             {capoTip.capo > 0 ? `Capo ${capoTip.capo} ?` : 'Sans capo ?'}
                         </button>
@@ -580,13 +593,13 @@ export default function ChordSheet({
 
     // ------------------------------------------------------------------ grille
     const renderGrid = (fontSize) => (
-        <SheetBody sheet={sheet} tx={tx} showChords={showChords} lineIndex={lyricLines.index} fontSize={fontSize} />
+        <SheetBody sheet={sheet} tx={txShown} showChords={showChords} lineIndex={lyricLines.index} fontSize={fontSize} />
     );
     const grid = renderGrid(`${size}px`);
 
     // Impression : exactement ce qui est affiché (tonalité choisie, accords ou paroles seules)
     const lineCount = sheet.sections.reduce((t, sec) => t + sec.lines.length + 1, 0);
-    const shownKey = refKey ? (steps ? transposeChord(refKey, steps, keyFlats) : refKey) : '';
+    const shownKey = refKey ? show(steps ? transposeChord(refKey, steps, keyFlats) : refKey) : '';
     const printView = printing && (
         <PrintPortal onDone={() => setPrinting(false)}>
             <div className="print-sheet">
@@ -662,7 +675,7 @@ export default function ChordSheet({
                         <span className="mr-1 text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">Accords</span>
                         {shownChords.map((c) => (
                             <span key={c} className="rounded-md border border-white/10 bg-white/[0.04] px-1.5 py-0.5 font-mono text-[11px] font-semibold text-signal">
-                                {c}
+                                {show(c)}
                             </span>
                         ))}
                         <button
@@ -713,8 +726,8 @@ export default function ChordSheet({
                 {showChords && showDiagrams && sheet.chords.length > 0 && (
                     <div className="mb-4 flex gap-2 overflow-x-auto border-b border-white/10 pb-3 animate-in fade-in slide-in-from-top-1 duration-200">
                         {instrument === 'piano'
-                            ? soundChords.map((c) => <PianoDiagram key={c} name={c} />)
-                            : shownChords.map((c) => <ChordDiagram key={c} name={c} />)}
+                            ? soundChords.map((c) => <PianoDiagram key={c} name={c} label={show(c)} noteName={show} />)
+                            : shownChords.map((c) => <ChordDiagram key={c} name={c} label={show(c)} />)}
                     </div>
                 )}
                 {grid}

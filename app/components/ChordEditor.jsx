@@ -11,7 +11,8 @@
 import { useMemo, useRef, useState } from 'react';
 import { Wand2, Download, Loader2, HelpCircle, Check } from 'lucide-react';
 import ChordSheet from '@/app/components/ChordSheet';
-import { looksLikeChordsOverLyrics, chordsOverLyricsToChordPro, parseSheet, guessKey, keyChords, isChord, sectionLabel } from '@/lib/chords';
+import { looksLikeChordsOverLyrics, chordsOverLyricsToChordPro, parseSheet, guessKey, keyChords, sectionLabel, chordName, latinChord } from '@/lib/chords';
+import { readLocal } from '@/lib/repertoire';
 import { cn } from '@/lib/utils';
 
 const SECTIONS = ['Intro', 'Couplet', 'Pré-refrain', 'Refrain', 'Pont', 'Solo', 'Outro'];
@@ -30,13 +31,17 @@ export default function ChordEditor({ value, onChange, onFetchLyrics, songKey, c
         const sheet = parseSheet(value || '');
         const used = [...new Set(sheet.chords.filter((c) => !/^N\.?C\.?$/.test(c)))];
         // même tonalité de référence que la fiche : saisie, {key:}, déduite, sinon 1er accord
-        const key = [songKey, sheet.meta.key].find((k) => k && isChord(k)) || guessKey(sheet)?.key || used[0] || '';
+        const key = chordName(songKey) || chordName(sheet.meta.key) || guessKey(sheet)?.key || used[0] || '';
         // rien pour se repérer : les accords ouverts les plus joués
         const base = key ? keyChords(key) : ['C', 'G', 'D', 'A', 'E', 'Am', 'Em', 'Dm', 'F'];
         const fromKey = base.filter((c) => !used.includes(c));
-        return { used: used.slice(0, 16), fromKey, key };
+        // grille écrite en Do Ré Mi (ou vide, avec la notation française choisie) :
+        // la palette propose et insère « Lam », « Fa »…
+        const latin = sheet.latin || (!used.length && readLocal('sheet:latin', null) === true);
+        return { used: used.slice(0, 16), fromKey, key, latin };
     }, [value, songKey]);
 
+    const nameOf = (c) => (palette.latin ? latinChord(c) : c);
     const rememberCaret = (e) => { caret.current = e.currentTarget.selectionStart; };
     const insertChord = (chord) => {
         const el = ref.current;
@@ -70,8 +75,9 @@ export default function ChordEditor({ value, onChange, onFetchLyrics, songKey, c
     const addCustom = () => {
         const c = custom.trim();
         if (!c) return;
-        if (!isChord(c)) { flash(`« ${c} » n'est pas un accord reconnu (ex. Am, F#m7, G/B).`); return; }
-        insertChord(c);
+        const name = chordName(c);
+        if (!name) { flash(`« ${c} » n'est pas un accord reconnu (ex. Am, F#m7, G/B ou Lam, Fa#m7, Sol/Si).`); return; }
+        insertChord(nameOf(name));
         setCustom('');
     };
 
@@ -175,16 +181,16 @@ export default function ChordEditor({ value, onChange, onFetchLyrics, songKey, c
                     Accords
                 </span>
                 {palette.used.map((c) => (
-                    <button key={`u-${c}`} type="button" className={cn(chip, 'font-mono text-signal hover:text-signal')} onMouseDown={(e) => e.preventDefault()} onClick={() => insertChord(c)} aria-label={`Insérer ${c}`}>
-                        {c}
+                    <button key={`u-${c}`} type="button" className={cn(chip, 'font-mono text-signal hover:text-signal')} onMouseDown={(e) => e.preventDefault()} onClick={() => insertChord(nameOf(c))} aria-label={`Insérer ${nameOf(c)}`}>
+                        {nameOf(c)}
                     </button>
                 ))}
                 {palette.fromKey.length > 0 && (
                     <>
                         {palette.used.length > 0 && <span className="mx-0.5 h-4 w-px bg-white/10" aria-hidden="true" />}
                         {palette.fromKey.map((c) => (
-                            <button key={`k-${c}`} type="button" className={cn(chip, 'font-mono')} onMouseDown={(e) => e.preventDefault()} onClick={() => insertChord(c)} aria-label={`Insérer ${c}`} title={palette.key ? `Accord de la tonalité (${palette.key})` : 'Accord courant'}>
-                                {c}
+                            <button key={`k-${c}`} type="button" className={cn(chip, 'font-mono')} onMouseDown={(e) => e.preventDefault()} onClick={() => insertChord(nameOf(c))} aria-label={`Insérer ${nameOf(c)}`} title={palette.key ? `Accord de la tonalité (${nameOf(palette.key)})` : 'Accord courant'}>
+                                {nameOf(c)}
                             </button>
                         ))}
                     </>
@@ -211,6 +217,7 @@ export default function ChordEditor({ value, onChange, onFetchLyrics, songKey, c
                         <div className="mb-1 font-semibold text-cream">À la main</div>
                         Clique dans les paroles juste avant la syllabe, puis sur un accord de la palette. Ou tape-le entre crochets :{' '}
                         <code className="rounded bg-white/[0.06] px-1 font-mono text-cream"><span className="text-signal">[Am]</span>Zom<span className="text-signal">[C]</span>bie</code>.
+                        En notation française, ça marche aussi : <code className="rounded bg-white/[0.06] px-1 font-mono text-cream"><span className="text-signal">[Lam]</span></code>.
                         Une section : <code className="rounded bg-white/[0.06] px-1 font-mono text-cream">[Refrain]</code> seul sur sa ligne.
                     </div>
                 </div>

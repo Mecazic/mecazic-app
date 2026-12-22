@@ -25,7 +25,7 @@ import {
     Pencil, Trash2, Music, MessageSquare, Mic2, ListMusic, Maximize2, PenLine,
     MoreHorizontal, Printer, Copy, Check, AlertTriangle, GripVertical, CalendarPlus, CalendarClock, BookOpen,
 } from 'lucide-react';
-import { useRepertoireV2, transposeOf, saveTransposeOf, statusOf } from '@/lib/repertoire';
+import { useRepertoireV2, transposeOf, saveTransposeOf, statusOf, useKeyName } from '@/lib/repertoire';
 
 import { Button } from '@/app/components/ui/button';
 import { useConfirm } from '@/app/components/ui/confirm-dialog';
@@ -51,6 +51,7 @@ export default function ConcertDetail({ concert, onBack, onRefresh, groups, user
     const [copiedProgram, setCopiedProgram] = useState(false);
     const [, setTick] = useState(0);
     const v2 = useRepertoireV2();
+    const keyName = useKeyName();
     const isAdmin = profile?.role === 'admin';
     // Les membres d'un groupe gèrent eux-mêmes son passage et sa setlist (la RLS l'autorise déjà).
     const canManage = (set) => isAdmin || (profile?.groups || []).some((g) => g.id === set?.group_id);
@@ -750,7 +751,7 @@ export default function ConcertDetail({ concert, onBack, onRefresh, groups, user
                                                                                     <>
                                                                                         {(key || rep.bpm || rep.capo) ? (
                                                                                             <span className="whitespace-nowrap font-mono text-[11px] text-muted-foreground">
-                                                                                                {[key, rep.bpm && `${rep.bpm} bpm`, rep.capo && `capo ${rep.capo}`].filter(Boolean).join(' · ')}
+                                                                                                {[keyName(key), rep.bpm && `${rep.bpm} bpm`, rep.capo && `capo ${rep.capo}`].filter(Boolean).join(' · ')}
                                                                                             </span>
                                                                                         ) : null}
                                                                                         {st && (

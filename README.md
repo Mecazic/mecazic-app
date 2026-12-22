@@ -29,6 +29,7 @@ Plateforme web de gestion de l'association musique **Mecazic** de l'ISAE-Supmeca
 - Programme des passages par groupe : horaire, durée, ordre de passage
 - Setlist détaillée par passage : chansons, durées, répartition des rôles (« qui joue quoi »)
 - Setlist montée depuis le répertoire du groupe (cases à cocher dans l'ordre, total face à la durée du passage) et jouée en mode scène
+- Notation française : « Do Ré » affiche les grilles en Lam, Do, Sol (diagrammes, tonalités du répertoire et de la setlist, carnets imprimés compris) ; une grille peut aussi être écrite ou collée directement en `[Lam]` / « Lam Fa Do Sol » au-dessus des paroles, et la tonalité saisie en « Rém » ; transposition et capo marchent pareil
 - « Simples » : accords simplifiés pour débuter (Am7 → Am, G/B → G, Cadd9 → C, Dsus4 → D), grille, liste et diagrammes compris ; mémorisé sur l'appareil
 - Sections de la grille (« Couplet 1 · Refrain · Pont ») : un clic pour y aller, la section en cours s'allume pendant la lecture (défilement auto compris) ; en mode scène, R = refrain suivant
 - Éditeur de grille : palette d'accords (ceux de la grille + ceux de la tonalité, ou un accord tapé) ; on clique dans les paroles puis sur l'accord, il est posé au curseur (Ctrl+Z pour annuler)

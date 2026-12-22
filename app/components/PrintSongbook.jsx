@@ -7,17 +7,19 @@
 import PrintPortal from '@/app/components/PrintPortal';
 import SheetBody from '@/app/components/SheetBody';
 import { sheetView } from '@/lib/chords';
+import { readLocal } from '@/lib/repertoire';
 import { cn } from '@/lib/utils';
 
 // songs : [{ id, title, artist, lyrics, song_key, capo, bpm, steps, note }]
 export default function PrintSongbook({ groupName, subtitle, songs, auto = true, onDone }) {
     const withSheet = songs.filter((s) => (s.lyrics || '').trim());
     const without = songs.filter((s) => !(s.lyrics || '').trim());
+    const latin = readLocal('sheet:latin', null); // même notation qu'à l'écran
 
     return (
         <PrintPortal auto={auto} onDone={onDone}>
             {withSheet.map((song, i) => {
-                const v = sheetView(song.lyrics, { songKey: song.song_key, capo: song.capo, steps: song.steps || 0 });
+                const v = sheetView(song.lyrics, { songKey: song.song_key, capo: song.capo, steps: song.steps || 0, latin });
                 const long = v.lineCount > 46;
                 const isLast = i === withSheet.length - 1;
                 return (

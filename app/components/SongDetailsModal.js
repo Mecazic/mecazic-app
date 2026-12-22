@@ -23,8 +23,8 @@ import StatusPill from '@/app/components/StatusPill';
 import { usePlayer } from '@/app/contexts/PlayerContext';
 import { youtubeId } from '@/lib/youtube';
 import { findLyrics, formatDuration, parseDuration } from '@/lib/music';
-import { isChord, parseSheet, transposeKey, guessKey } from '@/lib/chords';
-import { updateSong, deleteSong, useCover } from '@/lib/repertoire';
+import { chordName, parseSheet, transposeKey, guessKey } from '@/lib/chords';
+import { updateSong, deleteSong, useCover, useKeyName } from '@/lib/repertoire';
 import { cn } from '@/lib/utils';
 
 const TABS = [
@@ -85,6 +85,7 @@ export default function SongDetailsModal({
     const [fetchMsg, setFetchMsg] = useState('');
     const [versions, setVersions] = useState(false); // panneau « Autres paroles »
     const { confirm, notice, confirmUi } = useConfirm();
+    const keyName = useKeyName(); // tonalités dans la notation choisie (Do Ré Mi ou C D E)
     const { play, current } = usePlayer();
     const cover = useCover(song, { persist: canModify });
 
@@ -184,7 +185,7 @@ export default function SongDetailsModal({
             title: song.title || '',
             artist: song.artist || '',
             duration: song.duration_seconds ? formatDuration(song.duration_seconds) : '',
-            key: song.song_key || '',
+            key: keyName(song.song_key) || '',
             bpm: song.bpm ? String(song.bpm) : '',
             capo: String(song.capo || 0),
             notes: song.notes || '',
@@ -200,8 +201,9 @@ export default function SongDetailsModal({
         if (!info.title.trim()) { setInfoError('Le titre est obligatoire.'); return; }
         const dur = info.duration.trim() ? parseDuration(info.duration) : null;
         if (info.duration.trim() && dur == null) { setInfoError('Durée : écris-la comme 3:45.'); return; }
-        const key = info.key.trim();
-        if (key && !isChord(key)) { setInfoError('Tonalité : écris-la comme un accord (Am, F#, Bb…).'); return; }
+        const keyRaw = info.key.trim();
+        const key = keyRaw ? chordName(keyRaw) : ''; // « Lam » accepté, enregistré « Am »
+        if (keyRaw && !key) { setInfoError('Tonalité : écris-la comme un accord (Am, F#, Bb ou Lam, Fa#, Sib).'); return; }
         const bpm = info.bpm.trim() ? Number(info.bpm) : null;
         if (bpm != null && (!Number.isFinite(bpm) || bpm < 20 || bpm > 400)) { setInfoError('BPM : entre 20 et 400.'); return; }
         setSavingInfo(true);
@@ -275,7 +277,7 @@ export default function SongDetailsModal({
                                 {song.song_key ? (
                                     <span className={metaChip} title="Tonalité">
                                         <KeyRound className="h-3 w-3" />
-                                        {transpose ? `${transposeKey(song.song_key, transpose)} (orig. ${song.song_key})` : song.song_key}
+                                        {transpose ? `${keyName(transposeKey(song.song_key, transpose))} (orig. ${keyName(song.song_key)})` : keyName(song.song_key)}
                                     </span>
                                 ) : guessedKey ? (
                                     canModify ? (
@@ -286,7 +288,7 @@ export default function SongDetailsModal({
                                             title="Déduite des accords de la grille : cliquer pour l'enregistrer comme tonalité"
                                         >
                                             <KeyRound className="h-3 w-3" />
-                                            {guessedKey.key} ?
+                                            {keyName(guessedKey.key)} ?
                                         </button>
                                     ) : (
                                         <span className={cn(metaChip, 'border-dashed')} title="Tonalité déduite des accords">
@@ -640,7 +642,7 @@ export default function SongDetailsModal({
                                 {[
                                     ['Artiste', song.artist || '—'],
                                     ['Durée', formatDuration(song.duration_seconds)],
-                                    ['Tonalité', song.song_key || '—'],
+                                    ['Tonalité', keyName(song.song_key) || '—'],
                                     ['Tempo', song.bpm ? `${song.bpm} BPM` : '—'],
                                     ['Capodastre', song.capo ? `Case ${song.capo}` : 'Sans capo'],
                                 ].map(([k, v]) => (
