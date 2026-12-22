@@ -239,6 +239,7 @@ export default function ChordSheet({
         const tick = (now) => {
             const dt = Math.min(0.1, (now - last) / 1000);
             last = now;
+            if (Math.abs(el.scrollTop - pos) > 4) pos = el.scrollTop; // saut vers une section : on repart de là
             pos += base * rate * dt;
             el.scrollTop = pos;
             if (pos >= el.scrollHeight - el.clientHeight - 1) { setScrolling(false); return; }
@@ -254,6 +255,58 @@ export default function ChordSheet({
             el.removeEventListener('touchstart', stop);
         };
     }, [scrolling, rate, duration, size, followMusic, apiRef]);
+
+    // ---- sections : « Couplet 1 · Refrain · Pont », un clic pour y aller, la
+    // section en cours suit la lecture (défilement manuel, auto ou vidéo)
+    const sectionNav = useMemo(() => sheet.sections
+        .map((sec, i) => ({ i, label: sec.label, chorus: sec.chorus, shown: showChords || sec.lines.some((l) => l.comment || (!l.empty && !l.chordOnly)) }))
+        .filter((s) => s.label && s.shown), [sheet, showChords]);
+    const [activeSec, setActiveSec] = useState(-1);
+    const navRef = useRef(null);
+    useEffect(() => {
+        const el = scrollRef.current;
+        if (!el || sectionNav.length < 2) return undefined;
+        let raf = 0;
+        const update = () => {
+            raf = 0;
+            const line = el.getBoundingClientRect().top + Math.min(80, el.clientHeight * 0.25);
+            // par défaut la première section (début de grille, intro courte, diagrammes au-dessus)
+            let cur = sectionNav[0].i;
+            for (const s of sectionNav) {
+                const node = el.querySelector(`[data-sec="${s.i}"]`);
+                if (node && node.getBoundingClientRect().top <= line) cur = s.i;
+            }
+            if (el.scrollTop <= 2) cur = sectionNav[0].i; // tout en haut : on commence au début
+            // tout en bas : la dernière section, même courte, est celle qu'on lit
+            if (el.scrollHeight > el.clientHeight && el.scrollTop >= el.scrollHeight - el.clientHeight - 2) cur = sectionNav[sectionNav.length - 1].i;
+            setActiveSec(cur);
+        };
+        const onScroll = () => { if (!raf) raf = requestAnimationFrame(update); };
+        raf = requestAnimationFrame(update);
+        el.addEventListener('scroll', onScroll, { passive: true });
+        return () => { el.removeEventListener('scroll', onScroll); cancelAnimationFrame(raf); };
+    }, [sectionNav]);
+    useEffect(() => {
+        // la puce active reste visible dans la rangée (sans faire défiler la page)
+        const row = navRef.current;
+        const chip = row?.querySelector(`[data-nav="${activeSec}"]`);
+        if (!row || !chip || row.scrollWidth <= row.clientWidth) return;
+        row.scrollTo({ left: Math.max(0, chip.offsetLeft - row.clientWidth / 2 + chip.offsetWidth / 2), behavior: 'smooth' });
+    }, [activeSec]);
+    const jumpTo = (i) => {
+        const el = scrollRef.current;
+        const node = el?.querySelector(`[data-sec="${i}"]`);
+        if (!node) return;
+        const top = Math.max(0, node.getBoundingClientRect().top - el.getBoundingClientRect().top + el.scrollTop - 8);
+        if (scrolling && followMusic) setScrolling(false); // on quitte le suivi de la vidéo
+        // pendant un défilement, saut net (le défilement auto repart de là) ; sinon, glissé
+        if (scrolling) el.scrollTop = top;
+        else el.scrollTo({ top, behavior: 'smooth' });
+    };
+    const nextChorus = () => {
+        const choruses = sectionNav.filter((s) => s.chorus);
+        if (choruses.length) jumpTo((choruses.find((s) => s.i > activeSec) || choruses[0]).i);
+    };
 
     const toggleScroll = () => {
         const el = scrollRef.current;
@@ -273,6 +326,7 @@ export default function ChordSheet({
             else if (e.key === '-' || e.key === '_') setSizeIdx((i) => Math.max(0, i - 1));
             else if (e.key.toLowerCase() === 't') setSteps((s) => (s >= 11 ? 0 : s + 1));
             else if (e.key.toLowerCase() === 'm') metro.toggle();
+            else if (e.key.toLowerCase() === 'r') nextChorus();
         };
         window.addEventListener('keydown', onKey);
         return () => window.removeEventListener('keydown', onKey);
@@ -536,9 +590,39 @@ export default function ChordSheet({
         </PrintPortal>
     );
 
+    const sectionBar = sectionNav.length >= 2 && (
+        <nav
+            ref={navRef}
+            aria-label="Sections du morceau"
+            className={cn('relative flex shrink-0 items-center gap-1 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden', stage && 'px-5 pt-3 sm:px-10 md:px-16')}
+        >
+            {sectionNav.map((s) => (
+                <button
+                    key={s.i}
+                    type="button"
+                    data-nav={s.i}
+                    onClick={() => jumpTo(s.i)}
+                    aria-current={activeSec === s.i ? 'location' : undefined}
+                    title={`Aller à : ${s.label}`}
+                    className={cn(
+                        'flex shrink-0 items-center gap-1.5 rounded-full border px-2.5 font-medium transition-[color,background-color,border-color] duration-200',
+                        stage ? 'h-8 text-xs' : 'h-7 text-[11px]',
+                        activeSec === s.i
+                            ? 'border-signal/50 bg-signal/15 text-cream'
+                            : 'border-white/10 bg-white/[0.03] text-muted-foreground hover:border-white/20 hover:text-cream'
+                    )}
+                >
+                    <span className={cn('h-1.5 w-1.5 rounded-full', s.chorus ? 'bg-signal' : 'bg-muted-foreground/50')} aria-hidden="true" />
+                    {s.label}
+                </button>
+            ))}
+        </nav>
+    );
+
     if (stage) {
         return (
             <div className={cn('relative flex min-h-0 flex-1 flex-col', className)}>
+                {sectionBar}
                 <div ref={scrollRef} className="min-h-0 flex-1 overflow-y-auto px-5 pb-40 pt-6 sm:px-10 md:px-16">
                     <div className="mx-auto max-w-5xl">{grid}</div>
                 </div>
@@ -601,6 +685,7 @@ export default function ChordSheet({
                 </div>
             </div>
             )}
+            {sectionBar}
             <div
                 ref={scrollRef}
                 className={cn(

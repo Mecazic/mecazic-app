@@ -63,11 +63,13 @@ export default function SheetBody({ sheet, tx = (c) => c, showChords = true, lin
     return (
         <div style={{ fontSize }} className="select-text">
             {sheet.sections
+                .map((sec, i) => [sec, i])
                 // paroles seules : une section faite uniquement d'accords (intro, solo) disparaît
-                .filter((sec) => showChords || sec.lines.some((l) => l.comment || (!l.empty && !l.chordOnly)))
-                .map((sec, si) => (
+                .filter(([sec]) => showChords || sec.lines.some((l) => l.comment || (!l.empty && !l.chordOnly)))
+                .map(([sec, i], si) => (
                 <section
-                    key={si}
+                    key={i}
+                    data-sec={i} // repère pour la navigation par section
                     className={cn(
                         si > 0 && 'mt-[1.05em]',
                         sec.chorus && 'rounded-r-lg border-l-2 border-signal/60 bg-signal/[0.045] py-[0.45em] pl-[0.85em] pr-2'

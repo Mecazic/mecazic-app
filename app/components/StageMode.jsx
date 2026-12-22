@@ -219,6 +219,7 @@ export default function StageMode({ songs, index, onIndexChange, onClose, transp
                         ['+ / −', 'Taille du texte'],
                         ['T', 'Transposer d\'un demi-ton'],
                         ['M', 'Métronome'],
+                        ['R', 'Refrain suivant'],
                         ['Échap', 'Quitter'],
                     ].map(([k, v]) => (
                         <div key={k} className="flex items-center justify-between py-1 text-muted-foreground">
