@@ -4,6 +4,7 @@ import { useState, useEffect, useCallback } from 'react';
 import { useParams, useRouter } from 'next/navigation';
 import Link from 'next/link';
 import { supabase } from '@/lib/supabase';
+import { readCache, writeCache } from '@/lib/pagecache';
 import { useAuth } from '@/app/contexts/AuthContext';
 import AppShell from '@/app/components/AppShell';
 import LoginPage from '@/app/login/LoginPage';
@@ -78,18 +79,30 @@ function GroupSkeleton() {
     );
 }
 
+// changement de compte (déconnexion / reconnexion) : la vue repart de zéro
 export default function GroupPage() {
+    const { user } = useAuth();
+    return <GroupView key={user?.id || 'anon'} />;
+}
+
+function GroupView() {
     const { id } = useParams();
     const router = useRouter();
     const { user, profile, loading: authLoading, fetchProfile, fetchGroups } = useAuth();
     const { play } = usePlayer();
 
-    const [group, setGroup] = useState(null);
-    const [members, setMembers] = useState([]);
-    const [reservations, setReservations] = useState([]);
-    const [gigs, setGigs] = useState([]); // prochains passages du groupe en concert
-    const [repertoire, setRepertoire] = useState([]);
-    const [loading, setLoading] = useState(true);
+    // retour sur un groupe déjà vu : affiché tout de suite, rafraîchi ensuite
+    const cacheKey = user && id ? `group:${user.id}:${id}` : '';
+    const cached = readCache(cacheKey);
+    const [group, setGroup] = useState(() => cached?.group || null);
+    const [members, setMembers] = useState(() => cached?.members || []);
+    const [reservations, setReservations] = useState(() => cached?.reservations || []);
+    const [gigs, setGigs] = useState(() => cached?.gigs || []); // prochains passages du groupe en concert
+    const [repertoire, setRepertoire] = useState(() => cached?.repertoire || []);
+    const [loading, setLoading] = useState(() => !cached);
+    useEffect(() => {
+        if (!loading && group?.id === id) writeCache(cacheKey, { group, members, reservations, gigs, repertoire });
+    }, [cacheKey, loading, id, group, members, reservations, gigs, repertoire]);
     const [notFound, setNotFound] = useState(false);
 
     const [showAddSong, setShowAddSong] = useState(false);

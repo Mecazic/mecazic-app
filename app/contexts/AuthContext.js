@@ -2,6 +2,7 @@
 
 import { createContext, useContext, useEffect, useRef, useState } from 'react';
 import { supabase } from '@/lib/supabase';
+import { clearCache } from '@/lib/pagecache';
 
 const AuthContext = createContext({});
 
@@ -198,6 +199,7 @@ export function AuthProvider({ children }) {
 
     const signOut = async () => {
         await supabase.auth.signOut();
+        clearCache(); // les pages ne doivent rien garder du compte précédent
         setUser(null);
         setProfile(null);
     };

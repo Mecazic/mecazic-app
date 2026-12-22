@@ -6,6 +6,7 @@ import { supabase } from '@/lib/supabase';
 import { countdown } from '@/lib/when';
 import { collapseOut } from '@/lib/motion';
 import { ConcertListSkeleton } from '@/app/components/ui/skeletons';
+import { readCache, writeCache } from '@/lib/pagecache';
 import { useAuth } from '@/app/contexts/AuthContext';
 import AppShell from '@/app/components/AppShell';
 import LoginPage from '@/app/login/LoginPage';
@@ -18,18 +19,25 @@ import { useConfirm } from '@/app/components/ui/confirm-dialog';
 
 // useSearchParams demande une frontière Suspense (rendu statique de la page)
 export default function ConcertsPage() {
+    // changement de compte (déconnexion / reconnexion) : la vue repart de zéro
+    const { user } = useAuth();
     return (
         <Suspense fallback={null}>
-            <ConcertsView />
+            <ConcertsView key={user?.id || 'anon'} />
         </Suspense>
     );
 }
 
 function ConcertsView() {
     const { user, profile, groups, loading: authLoading } = useAuth();
-    const [concerts, setConcerts] = useState([]);
-    const [concertSets, setConcertSets] = useState({});
-    const [loading, setLoading] = useState(true);
+    // retour sur la page : derniers concerts connus tout de suite, rafraîchis ensuite
+    const cacheKey = user ? `concerts:${user.id}` : '';
+    const [concerts, setConcerts] = useState(() => readCache(cacheKey)?.concerts || []);
+    const [concertSets, setConcertSets] = useState(() => readCache(cacheKey)?.sets || {});
+    const [loading, setLoading] = useState(() => !readCache(cacheKey));
+    useEffect(() => {
+        if (!loading) writeCache(cacheKey, { concerts, sets: concertSets });
+    }, [cacheKey, loading, concerts, concertSets]);
     const [showCreateModal, setShowCreateModal] = useState(false);
     const [selectedConcert, setSelectedConcert] = useState(null);
     const [editConcert, setEditConcert] = useState(null);
@@ -79,7 +87,7 @@ function ConcertsView() {
     }, [cParam, concerts]);
 
     const fetchConcerts = async () => {
-        setLoading(true);
+        if (!readCache(cacheKey)) setLoading(true);
 
         try {
             const { data: concertsData, error: concertError } = await supabase
@@ -88,8 +96,6 @@ function ConcertsView() {
                 .order('date', { ascending: false });
 
             if (concertError) console.error("Error fetching concerts:", concertError);
-
-            setConcerts(concertsData || []);
 
             // Fetch sets for all concerts
             const { data: setsData, error: setsError } = await supabase
@@ -104,6 +110,8 @@ function ConcertsView() {
                 if (!setsMap[s.concert_id]) setsMap[s.concert_id] = [];
                 setsMap[s.concert_id].push(s);
             });
+            // concerts et passages ensemble : pas de cartes affichées sans leurs passages
+            setConcerts(concertsData || []);
             setConcertSets(setsMap);
         } catch (err) {
             console.error("Exception in fetchConcerts:", err);

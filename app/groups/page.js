@@ -14,6 +14,7 @@ import { useConfirm } from '@/app/components/ui/confirm-dialog';
 import { SafeImg } from '@/app/components/ui/safe-img';
 import { localDay } from '@/lib/when';
 import { GroupGridSkeleton } from '@/app/components/ui/skeletons';
+import { readCache, writeCache } from '@/lib/pagecache';
 
 const GROUP_COLORS = [
     { color: '#8B5CF6', label: 'Violet' },
@@ -26,12 +27,22 @@ const GROUP_COLORS = [
     { color: '#06B6D4', label: 'Cyan' },
 ];
 
+// changement de compte (déconnexion / reconnexion) : la vue repart de zéro
 export default function GroupsPage() {
+    const { user } = useAuth();
+    return <GroupsView key={user?.id || 'anon'} />;
+}
+
+function GroupsView() {
     const router = useRouter();
     const { user, profile, groups, loading: authLoading, fetchGroups, fetchProfile } = useAuth();
-    const [groupMembers, setGroupMembers] = useState({});
-    const [groupReservations, setGroupReservations] = useState({});
-    const [loading, setLoading] = useState(true);
+    const cacheKey = user ? `groups:${user.id}` : '';
+    const [groupMembers, setGroupMembers] = useState(() => readCache(cacheKey)?.members || {});
+    const [groupReservations, setGroupReservations] = useState(() => readCache(cacheKey)?.reservations || {});
+    const [loading, setLoading] = useState(() => !readCache(cacheKey));
+    useEffect(() => {
+        if (!loading) writeCache(cacheKey, { members: groupMembers, reservations: groupReservations });
+    }, [cacheKey, loading, groupMembers, groupReservations]);
     const isAdmin = profile?.role === 'admin';
     const { confirm, notice, confirmUi } = useConfirm();
 
@@ -89,7 +100,7 @@ export default function GroupsPage() {
     }, [user]);
 
     const fetchData = async () => {
-        setLoading(true);
+        if (!readCache(cacheKey)) setLoading(true);
 
         try {
             const { data: groupMembersData, error: gmError } = await supabase

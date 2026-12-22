@@ -3,6 +3,7 @@
 import { useState, useEffect } from 'react';
 import { useAuth } from '@/app/contexts/AuthContext';
 import { supabase } from '@/lib/supabase';
+import { readCache, writeCache } from '@/lib/pagecache';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { Calendar, Users, Mic2, LogOut } from 'lucide-react';
@@ -21,7 +22,9 @@ const monthNames = ['JAN', 'FÉV', 'MAR', 'AVR', 'MAI', 'JUIN', 'JUIL', 'AOÛT',
 export default function Sidebar() {
     const { profile, signOut } = useAuth();
     const pathname = usePathname();
-    const [upcomingConcerts, setUpcomingConcerts] = useState([]);
+    // la barre est recréée à chaque page : on repart des derniers concerts connus
+    const cacheKey = profile?.id ? `sidebar:${profile.id}` : '';
+    const [upcomingConcerts, setUpcomingConcerts] = useState(() => readCache(cacheKey) || []);
 
     useEffect(() => {
         const fetchUpcoming = async () => {
@@ -33,12 +36,13 @@ export default function Sidebar() {
                 .order('date')
                 .limit(3);
             setUpcomingConcerts(data || []);
+            writeCache(cacheKey, data || []);
         };
         fetchUpcoming();
         // créé / modifié / supprimé ailleurs (page Concerts) : on recharge
         window.addEventListener('mz:concerts-changed', fetchUpcoming);
         return () => window.removeEventListener('mz:concerts-changed', fetchUpcoming);
-    }, [pathname]);
+    }, [pathname, cacheKey]);
 
     return (
         <>
