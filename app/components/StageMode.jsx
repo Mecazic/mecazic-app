@@ -255,6 +255,8 @@ export default function StageMode({ songs, index, onIndexChange, onClose, transp
                     <ChordSheet
                         stage
                         videoId={vid || ''}
+                        title={song.title}
+                        artist={song.artist}
                         source={song.lyrics}
                         songKey={song.song_key}
                         capo={song.capo}

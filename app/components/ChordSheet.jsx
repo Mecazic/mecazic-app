@@ -15,6 +15,8 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Minus, Plus, RotateCcw, Play, Pause, Save, Check, Loader2, Grid3x3, Printer, AudioLines } from 'lucide-react';
 import { usePlayerOptional } from '@/app/contexts/PlayerContext';
+import { findSyncedLyrics } from '@/lib/music';
+import { alignLyrics, usableAlignment, indexAt } from '@/lib/lyricsync';
 import PrintPortal from '@/app/components/PrintPortal';
 import ChordDiagram from '@/app/components/ChordDiagram';
 import { cn } from '@/lib/utils';
@@ -69,6 +71,19 @@ export default function ChordSheet({
     className,
 }) {
     const sheet = useMemo(() => parseSheet(source), [source]);
+    // Lignes de paroles numérotées : repères pour les paroles synchronisées
+    const lyricLines = useMemo(() => {
+        const index = new Map();
+        const texts = [];
+        for (const sec of sheet.sections) {
+            for (const ln of sec.lines) {
+                if (ln.empty || ln.comment || ln.chordOnly) continue;
+                index.set(ln, texts.length);
+                texts.push(ln.segments.map((s) => s.text).join(''));
+            }
+        }
+        return { index, texts };
+    }, [sheet]);
     const guessed = useMemo(() => guessKey(sheet)?.key || '', [sheet]);
 
     // métronome : tempo du morceau (100 par défaut), ajustable pour travailler plus lentement
@@ -95,6 +110,27 @@ export default function ChordSheet({
     const [followPref, setFollowPref] = useLocalState('sheet:followMusic', true);
     const followMusic = musicMatch && followPref;
     const apiRef = player?.apiRef;
+
+    // Paroles synchronisées (LRCLIB) : la grille avance ligne par ligne avec la
+    // vidéo et la ligne chantée est surlignée ; sinon, proportion du morceau.
+    const syncKey = followMusic && title && artist ? `${videoId}|${title}|${artist}` : '';
+    const [synced, setSynced] = useState(null); // { key, lines | null }
+    useEffect(() => {
+        if (!syncKey || !scrolling) return undefined;
+        let cancelled = false;
+        const d = apiRef?.current?.duration() || duration || null;
+        findSyncedLyrics({ title, artist, duration: d }).then((res) => {
+            if (!cancelled) setSynced({ key: syncKey, lines: res?.lines || null });
+        });
+        return () => { cancelled = true; };
+    }, [syncKey, scrolling, title, artist, duration, apiRef]);
+    const syncMap = useMemo(() => {
+        if (!synced || synced.key !== syncKey || !synced.lines) return null;
+        const map = alignLyrics(lyricLines.texts, synced.lines);
+        return usableAlignment(map, synced.lines) ? map : null;
+    }, [synced, syncKey, lyricLines]);
+    const syncRef = useRef(null);
+    useEffect(() => { syncRef.current = syncMap; }, [syncMap]);
 
     const size = SIZES[Math.min(SIZES.length - 1, Math.max(0, sizeIdx))];
     const rate = RATES[rateIdx];
@@ -132,14 +168,41 @@ export default function ChordSheet({
             let pos = el.scrollTop;
             let last = performance.now();
             let raf = 0;
+            let marked = null; // ligne surlignée
+            const lineNode = (li) => el.querySelector(`[data-li="${li}"]`);
+            const topIn = (node) => node.getBoundingClientRect().top - el.getBoundingClientRect().top + el.scrollTop;
+            const mark = (node) => {
+                if (node === marked) return;
+                marked?.removeAttribute('data-current');
+                node?.setAttribute('data-current', '');
+                marked = node;
+            };
             const tick = (now) => {
                 const dt = Math.min(0.1, (now - last) / 1000);
                 last = now;
                 const api = apiRef?.current;
                 const d = api?.duration() || duration || 0;
-                if (d) {
-                    const p = Math.min(1, (api?.time() || 0) / d);
-                    const target = Math.max(0, Math.min(el.scrollHeight - el.clientHeight, p * el.scrollHeight - el.clientHeight * 0.35));
+                const time = api?.time() || 0;
+                const map = syncRef.current;
+                let target = null;
+                if (map) {
+                    // ligne par ligne, avec glissement vers la suivante pendant qu'elle approche
+                    const i = indexAt(map, time);
+                    const node = i >= 0 ? lineNode(map[i].li) : null;
+                    if (i < 0) target = 0;
+                    else if (node) {
+                        let y = topIn(node);
+                        const next = map[i + 1];
+                        const nextNode = next && next.li > map[i].li ? lineNode(next.li) : null;
+                        if (nextNode) y += (topIn(nextNode) - y) * Math.min(1, Math.max(0, (time - map[i].t) / (next.t - map[i].t)));
+                        target = y - el.clientHeight * 0.35;
+                    }
+                    mark(node);
+                } else if (d) {
+                    target = Math.min(1, time / d) * el.scrollHeight - el.clientHeight * 0.35;
+                }
+                if (target !== null) {
+                    target = Math.max(0, Math.min(el.scrollHeight - el.clientHeight, target));
                     pos += (target - pos) * Math.min(1, dt * 2.5);
                     el.scrollTop = pos;
                 }
@@ -150,6 +213,7 @@ export default function ChordSheet({
             el.addEventListener('touchstart', stop, { passive: true });
             return () => {
                 cancelAnimationFrame(raf);
+                mark(null);
                 el.removeEventListener('wheel', stop);
                 el.removeEventListener('touchstart', stop);
             };
@@ -308,11 +372,14 @@ export default function ChordSheet({
                 </IconBtn>
                 {musicMatch && (
                     <IconBtn
-                        label={followPref ? 'Calé sur la vidéo — cliquer pour une vitesse fixe' : 'Caler le défilement sur la vidéo qui joue'}
+                        label={followPref
+                            ? (syncMap ? 'Calé sur la vidéo, ligne par ligne (paroles synchronisées) — cliquer pour une vitesse fixe' : 'Calé sur la vidéo — cliquer pour une vitesse fixe')
+                            : 'Caler le défilement sur la vidéo qui joue'}
                         onClick={() => setFollowPref((f) => !f)}
                         active={followPref}
                     >
                         <AudioLines className="h-3.5 w-3.5" />
+                        {followMusic && syncMap && <span className="ml-1 hidden text-[10px] font-semibold sm:inline animate-in fade-in duration-300">Synchro</span>}
                     </IconBtn>
                 )}
                 {!followMusic && (
@@ -428,15 +495,18 @@ export default function ChordSheet({
             );
         }
         const hasChords = showChords && line.segments.some((s) => s.chord);
+        // repère des paroles synchronisées ; la ligne chantée reçoit data-current
+        const li = lyricLines.index.get(line);
+        const sung = '-mx-[0.35em] rounded-md px-[0.35em] transition-[background-color,box-shadow] duration-300 data-[current]:bg-white/[0.07] data-[current]:shadow-[inset_3px_0_0_var(--signal)]';
         if (!hasChords) {
             return (
-                <div key={key} className="mb-[0.2em] whitespace-pre-wrap leading-[1.45] text-cream/95">
+                <div key={key} data-li={li} className={cn('mb-[0.2em] whitespace-pre-wrap leading-[1.45] text-cream/95', sung)}>
                     {line.segments.map((s) => s.text).join('')}
                 </div>
             );
         }
         return (
-            <div key={key} className="mb-[0.35em] leading-[1.3]">
+            <div key={key} data-li={li} className={cn('mb-[0.35em] leading-[1.3]', sung)}>
                 {wordsOf(line.segments).map((word, wi) => (
                     <span key={wi} className="inline-flex items-end align-bottom">
                         {word.map((p, pi) => (
