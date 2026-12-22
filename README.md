@@ -14,6 +14,7 @@ Plateforme web de gestion de l'association musique **Mecazic** de l'ISAE-Supmeca
 ### Groupes
 - Création de groupe (nom, style musical, couleur) avec adhésion multi-groupes
 - Page de groupe : membres, réservations à venir, répertoire musical
+- « Agenda » sur la page du groupe : toutes ses répét' à venir dans un seul fichier .ics (Google Agenda, Apple Calendrier, Outlook ; réimporter ne crée pas de doublon)
 - Ajout d'un morceau en tapant quelques lettres : pochette, album, durée et paroles récupérées automatiquement (iTunes Search + LRCLIB, lyrics.ovh en secours) ; « Autres paroles » pour choisir une autre version (live, traduction, homonyme) ou chercher librement
 - Grille paroles + accords : ChordPro (`[Am]paroles`) ou copier-coller Ultimate Guitar converti tout seul, sections Couplet/Refrain, transposition (enregistrable pour le groupe), mode « paroles seules », défilement automatique calé sur la durée, ou sur la vidéo YouTube du morceau quand elle joue (suit pause et retours en arrière ; ligne par ligne avec la ligne chantée surlignée quand LRCLIB a les paroles synchronisées), diagrammes de doigtés guitare ou clavier piano (accords réels, capo déduit ; basse des accords « slash » signalée)
 - Statut par morceau (à apprendre / en cours / prêt), tonalité, tempo (tap tempo), capo, notes du groupe ; recherche, filtres et tri du répertoire ; « Compléter les paroles » pour tous les morceaux qui n'en ont pas (arrêtable ; les introuvables restent listés, un clic ouvre leur fiche)

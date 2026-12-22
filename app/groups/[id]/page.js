@@ -15,8 +15,9 @@ import RepertoirePanel from '@/app/components/RepertoirePanel';
 import StageMode from '@/app/components/StageMode';
 import { cn } from '@/lib/utils';
 import {
-    Music, Users, CalendarDays, Pencil, ArrowLeft, Loader2, AlertTriangle, Mic2, ChevronRight,
+    Music, Users, CalendarDays, Pencil, ArrowLeft, Loader2, AlertTriangle, Mic2, ChevronRight, CalendarPlus,
 } from 'lucide-react';
+import { reservationsIcs, downloadIcs } from '@/lib/ics';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/app/components/ui/dialog';
 import { Input } from '@/app/components/ui/input';
 import { Button } from '@/app/components/ui/button';
@@ -113,6 +114,23 @@ function GroupView() {
     const [selectedSong, setSelectedSong] = useState(null);
     const [stage, setStage] = useState(null); // { songs, index }
     const [highlightId, setHighlightId] = useState(null);
+
+    // Toutes les répét' à venir du groupe (pas seulement les 10 affichées) → un .ics
+    const exportRehearsals = async () => {
+        const { data, error } = await supabase
+            .from('reservations')
+            .select('*, profiles(username)')
+            .eq('group_id', id)
+            .gte('date', localDay(new Date()))
+            .order('date')
+            .order('start_time')
+            .limit(200);
+        if (error) { console.error('Export agenda :', error); return; }
+        if (!data?.length) return;
+        const slug = (group?.name || 'groupe').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-zA-Z0-9]+/g, '-').replace(/^-|-$/g, '').toLowerCase();
+        const list = data.map((r) => ({ ...r, groups: { name: group?.name } }));
+        downloadIcs(`repets-${slug}.ics`, reservationsIcs(list, { url: `${window.location.origin}/groups/${id}` }));
+    };
     // /groups/<id>?song=<id> (recherche du haut) : la fiche du morceau s'ouvre
     // directement, le morceau est mis en évidence dans la liste
     const songParam = useSearchParams().get('song');
@@ -516,6 +534,17 @@ function GroupView() {
                                         <CalendarDays className="h-4 w-4 text-signal" />
                                         Prochaines réservations
                                     </h2>
+                                    {reservations.length > 0 && (
+                                        <Button
+                                            size="sm"
+                                            variant="ghost"
+                                            onClick={exportRehearsals}
+                                            title="Toutes les répét' à venir du groupe dans ton agenda (fichier .ics : Google Agenda, Apple Calendrier, Outlook)"
+                                        >
+                                            <CalendarPlus className="h-3.5 w-3.5" />
+                                            Agenda
+                                        </Button>
+                                    )}
                                 </div>
                                 {reservations.length > 0 ? (
                                     <div className="flex flex-col gap-2">
