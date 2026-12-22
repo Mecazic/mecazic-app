@@ -223,6 +223,7 @@ export default function StageMode({ songs, index, onIndexChange, onClose, transp
                         ['↑ / ↓', 'Vitesse du défilement'],
                         ['← / →', 'Morceau précédent / suivant'],
                         ['Page ↑ / ↓', 'Tourner la page (au bout : morceau d\'à côté)'],
+                        ['Clic sur une ligne', 'Pendant le suivi de la vidéo : recaler les paroles sur ce qu\'on entend'],
                         ['+ / −', 'Taille du texte'],
                         ['T', 'Transposer d\'un demi-ton'],
                         ['M', 'Métronome'],

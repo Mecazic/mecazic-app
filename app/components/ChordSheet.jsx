@@ -141,7 +141,40 @@ export default function ChordSheet({
     const [syncOffset, setSyncOffset] = useLocalState(`sync:offset:${videoId || 'none'}`, 0);
     const offsetRef = useRef(0);
     useEffect(() => { offsetRef.current = Number(syncOffset) || 0; }, [syncOffset]);
-    const nudgeOffset = (delta) => setSyncOffset((o) => Math.max(-30, Math.min(30, Math.round(((Number(o) || 0) + delta) * 10) / 10)));
+    // jusqu'à ±90 s : certains clips ont une longue intro filmée
+    const nudgeOffset = (delta) => setSyncOffset((o) => Math.max(-90, Math.min(90, Math.round(((Number(o) || 0) + delta) * 10) / 10)));
+    // Recaler d'un geste : pendant le suivi, toucher la ligne qu'on entend
+    // chanter → le décalage est réglé pour qu'elle commence maintenant (clip avec
+    // une longue intro, version LRCLIB décalée…). Les ± affinent ensuite.
+    const [resynced, setResynced] = useState(false);
+    const resyncTimer = useRef(null);
+    useEffect(() => () => clearTimeout(resyncTimer.current), []);
+    const tapSync = Boolean(followMusic && syncMap && scrolling);
+    const resyncAt = (e) => {
+        if (!tapSync) return;
+        const node = e.target.closest?.('[data-li]');
+        const map = syncRef.current;
+        const api = apiRef?.current;
+        if (!node || !map || !api) return;
+        const li = Number(node.getAttribute('data-li'));
+        const hits = map.filter((m) => m.li === li);
+        if (!hits.length) return;
+        // la ligne écrite une fois peut être chantée plusieurs fois (refrain) :
+        // on prend le passage le plus proche de l'endroit où on en est
+        const now = api.time();
+        const off = offsetRef.current;
+        const best = hits.reduce((a, c) => (Math.abs(c.t + off - now) < Math.abs(a.t + off - now) ? c : a));
+        // arrondi vers le bas : le temps corrigé tombe sur la ligne, jamais juste avant.
+        // Plus de 90 s d'écart : un toucher par mégarde, on garde le réglage.
+        const next = Math.floor((now - best.t) * 10) / 10;
+        if (Math.abs(next) > 90) return;
+        offsetRef.current = next;
+        setSyncOffset(next);
+        setResynced(true);
+        clearTimeout(resyncTimer.current);
+        resyncTimer.current = setTimeout(() => setResynced(false), 1600);
+    };
+    const tapClass = tapSync && '[&_[data-li]]:cursor-pointer [&_[data-li]]:rounded-md [&_[data-li]:hover]:bg-white/[0.05]';
     const offsetLabel = !syncOffset ? '±0 s' : `${syncOffset > 0 ? '+' : '−'}${Math.abs(syncOffset).toLocaleString('fr-FR', { minimumFractionDigits: 1 })} s`;
 
     const size = SIZES[Math.min(SIZES.length - 1, Math.max(0, sizeIdx))];
@@ -258,13 +291,14 @@ export default function ChordSheet({
                 raf = requestAnimationFrame(tick);
             };
             raf = requestAnimationFrame(tick);
+            // le doigt qui glisse reprend la main ; un simple toucher sert à recaler
             el.addEventListener('wheel', stop, { passive: true });
-            el.addEventListener('touchstart', stop, { passive: true });
+            el.addEventListener('touchmove', stop, { passive: true });
             return () => {
                 cancelAnimationFrame(raf);
                 mark(null);
                 el.removeEventListener('wheel', stop);
-                el.removeEventListener('touchstart', stop);
+                el.removeEventListener('touchmove', stop);
             };
         }
         // vitesse ×1 : toute la grille défile en ~85 % de la durée du morceau
@@ -523,12 +557,13 @@ export default function ChordSheet({
                         <button
                             type="button"
                             onClick={() => setSyncOffset(0)}
-                            title="Décalage entre la vidéo et les paroles (cliquer pour remettre à zéro)"
+                            title="Décalage entre la vidéo et les paroles (cliquer pour remettre à zéro). Astuce : touche la ligne que tu entends chanter pour recaler d'un coup."
                             aria-label={`Décalage des paroles : ${offsetLabel}. Remettre à zéro`}
-                            className={cn('min-w-[46px] rounded-md text-center font-mono text-[11px] transition-colors hover:text-cream', syncOffset ? 'text-signal' : 'text-muted-foreground')}
+                            className={cn('min-w-[46px] rounded-md text-center font-mono text-[11px] transition-colors duration-300 hover:text-cream', resynced ? 'bg-signal/20 text-cream' : syncOffset ? 'text-signal' : 'text-muted-foreground')}
                         >
                             {offsetLabel}
                         </button>
+                        <span className="sr-only" aria-live="polite">{resynced ? `Paroles recalées : ${offsetLabel}` : ''}</span>
                         <IconBtn label="Paroles plus tard (+0,5 s)" onClick={() => nudgeOffset(0.5)}>
                             <Plus className="h-3 w-3" />
                         </IconBtn>
@@ -711,7 +746,7 @@ export default function ChordSheet({
         return (
             <div className={cn('relative flex min-h-0 flex-1 flex-col', className)}>
                 {sectionBar}
-                <div ref={scrollRef} className="min-h-0 flex-1 overflow-y-auto px-5 pb-40 pt-6 sm:px-10 md:px-16">
+                <div ref={scrollRef} onClick={resyncAt} className={cn('min-h-0 flex-1 overflow-y-auto px-5 pb-40 pt-6 sm:px-10 md:px-16', tapClass)}>
                     <div className="mx-auto max-w-5xl">{grid}</div>
                 </div>
                 <div className="pointer-events-none absolute inset-x-0 bottom-0 flex justify-center px-3 pb-[calc(1rem+env(safe-area-inset-bottom))]">
@@ -776,8 +811,10 @@ export default function ChordSheet({
             {sectionBar}
             <div
                 ref={scrollRef}
+                onClick={resyncAt}
                 className={cn(
                     'overflow-y-auto rounded-xl border border-white/10 bg-black/25 p-4 sm:p-5',
+                    tapClass,
                     fill ? 'max-sm:max-h-[72dvh] sm:min-h-[140px] sm:flex-1' : 'max-h-[min(58dvh,560px)]'
                 )}
             >
