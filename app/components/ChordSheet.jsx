@@ -17,7 +17,7 @@ import { Minus, Plus, RotateCcw, Play, Pause, Save, Check, Loader2, Grid3x3, Pri
 import PrintPortal from '@/app/components/PrintPortal';
 import ChordDiagram from '@/app/components/ChordDiagram';
 import { cn } from '@/lib/utils';
-import { parseSheet, transposeChord, preferFlats, wordsOf, isChord, guessKey } from '@/lib/chords';
+import { parseSheet, transposeChord, preferFlats, wordsOf, isChord, guessKey, capoSuggestion } from '@/lib/chords';
 import { useLocalState } from '@/lib/repertoire';
 import { useMetronome } from '@/lib/metronome';
 
@@ -76,6 +76,8 @@ export default function ChordSheet({
     const [printing, setPrinting] = useState(false);
     const [steps, setSteps] = useState(transpose || 0);
     useEffect(() => { setSteps(transpose || 0); }, [transpose]);
+    const [capoShift, setCapoShift] = useState(0);
+    useEffect(() => { setCapoShift(0); }, [source, capo]);
 
     const [sizeIdx, setSizeIdx] = useLocalState(stage ? 'stage:size' : 'sheet:size', stage ? 4 : 1);
     const [lyricsOnly, setLyricsOnly] = useLocalState('sheet:lyricsOnly', false);
@@ -93,9 +95,19 @@ export default function ChordSheet({
     // déduite des accords (guessKey), sinon le 1er accord.
     const declaredKey = songKey && isChord(songKey) ? songKey : (sheet.meta.key && isChord(sheet.meta.key) ? sheet.meta.key : '');
     const refKey = declaredKey || guessed || sheet.chords[0] || '';
-    const useFlats = preferFlats({ key: refKey, steps, chords: sheet.chords });
-    const tx = (c) => (steps ? transposeChord(c, steps, useFlats) : c);
+    // Capodastre : la grille est écrite pour `capoValue` (0 = accords réels).
+    // capoShift déplace le capo ; les accords affichés deviennent les formes à jouer
+    // (formes = écrit + transposition − capoShift), le son reste celui de `steps`.
     const capoValue = Number(capo || sheet.meta.capo || 0);
+    const totalCapo = capoValue + capoShift;
+    const shapeSteps = steps - capoShift;
+    const keyFlats = preferFlats({ key: refKey, steps, chords: sheet.chords });
+    const useFlats = preferFlats({ key: refKey, steps: shapeSteps, chords: sheet.chords });
+    const tx = (c) => (shapeSteps ? transposeChord(c, shapeSteps, useFlats) : c);
+    const capoTip = useMemo(
+        () => (showChords ? capoSuggestion(sheet.chords, { capo: capoValue, steps }) : null),
+        [showChords, sheet, capoValue, steps]
+    );
 
     // ---- défilement auto (rAF, position flottante → mouvement fluide)
     useEffect(() => {
@@ -174,7 +186,7 @@ export default function ChordSheet({
 
     const stepLabel = steps === 0 ? '±0' : steps > 0 ? `+${steps}` : `${steps}`;
     const keyLabel = refKey
-        ? (steps ? `${refKey} → ${transposeChord(refKey, steps, useFlats)}` : refKey)
+        ? (steps ? `${refKey} → ${transposeChord(refKey, steps, keyFlats)}` : refKey)
         : stepLabel;
 
     // ------------------------------------------------------------------ barre d'outils
@@ -297,11 +309,41 @@ export default function ChordSheet({
                 ) : null}
             </Pill>
 
-            {capoValue > 0 && (
+            {showChords ? (
+                <Pill className={cn(totalCapo > 0 && 'border-signal/30')}>
+                    <IconBtn label="Capo une case plus bas" onClick={() => setCapoShift((n) => n - 1)} disabled={totalCapo <= 0}>
+                        <Minus className="h-3 w-3" />
+                    </IconBtn>
+                    <span
+                        className={cn('min-w-[58px] px-0.5 text-center font-mono text-[11px] font-semibold', totalCapo > 0 ? 'text-signal' : 'text-muted-foreground')}
+                        title="Les accords affichés sont les formes à jouer avec ce capodastre"
+                    >
+                        {totalCapo > 0 ? `Capo ${totalCapo}` : 'Sans capo'}
+                    </span>
+                    <IconBtn label="Capo une case plus haut" onClick={() => setCapoShift((n) => n + 1)} disabled={totalCapo >= 9}>
+                        <Plus className="h-3 w-3" />
+                    </IconBtn>
+                    {capoTip && capoTip.capo !== totalCapo && (
+                        <button
+                            type="button"
+                            onClick={() => setCapoShift(capoTip.capo - capoValue)}
+                            className="ml-0.5 flex h-7 items-center rounded-md bg-signal/15 px-2 text-[11px] font-semibold text-signal transition-colors hover:bg-signal/25 animate-in fade-in duration-300"
+                            title={`Formes plus faciles : ${capoTip.shapes.join(' ')}`}
+                        >
+                            {capoTip.capo > 0 ? `Capo ${capoTip.capo} ?` : 'Sans capo ?'}
+                        </button>
+                    )}
+                    {capoShift !== 0 && (
+                        <IconBtn label={capoValue ? `Revenir au capo de la grille (${capoValue})` : 'Revenir sans capo'} onClick={() => setCapoShift(0)}>
+                            <RotateCcw className="h-3.5 w-3.5" />
+                        </IconBtn>
+                    )}
+                </Pill>
+            ) : capoValue > 0 ? (
                 <span className="rounded-md border border-signal/30 bg-signal/10 px-2 py-1 font-mono text-[11px] font-semibold text-signal">
                     Capo {capoValue}
                 </span>
-            )}
+            ) : null}
 
             {!stage && (
                 <Pill className="ml-auto">
@@ -390,7 +432,7 @@ export default function ChordSheet({
 
     // Impression : exactement ce qui est affiché (tonalité choisie, accords ou paroles seules)
     const lineCount = sheet.sections.reduce((t, sec) => t + sec.lines.length + 1, 0);
-    const shownKey = refKey ? (steps ? transposeChord(refKey, steps, useFlats) : refKey) : '';
+    const shownKey = refKey ? (steps ? transposeChord(refKey, steps, keyFlats) : refKey) : '';
     const printView = printing && (
         <PrintPortal onDone={() => setPrinting(false)}>
             <div className="print-sheet">
@@ -400,7 +442,7 @@ export default function ChordSheet({
                         {artist && <div className="print-meta" style={{ textAlign: 'left' }}>{artist}</div>}
                     </div>
                     <div className="print-meta">
-                        {[shownKey && `Tonalité ${shownKey}`, capoValue > 0 && `Capo ${capoValue}`, bpm && `${bpm} BPM`].filter(Boolean).join('  ·  ')}
+                        {[shownKey && `Tonalité ${shownKey}`, totalCapo > 0 && `Capo ${totalCapo}`, bpm && `${bpm} BPM`].filter(Boolean).join('  ·  ')}
                     </div>
                 </header>
                 <div className={cn('print-chords', lineCount > 46 && 'print-cols-2')}>
