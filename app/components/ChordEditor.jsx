@@ -40,7 +40,7 @@ export default function ChordEditor({ value, onChange, onFetchLyrics, songKey, c
         // la palette propose et insère « Lam », « Fa »…
         const latin = sheet.latin || (!used.length && readLocal('sheet:latin', null) === true);
         return { used: used.slice(0, 16), fromKey, key, latin };
-    }, [value, songKey]);
+    }, [value, songKey, capo]);
 
     const nameOf = (c) => (palette.latin ? latinChord(c) : c);
     const rememberCaret = (e) => { caret.current = e.currentTarget.selectionStart; };
