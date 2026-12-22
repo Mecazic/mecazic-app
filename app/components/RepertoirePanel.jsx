@@ -6,11 +6,12 @@
 
 import { useMemo, useState } from 'react';
 import {
-    Guitar, Plus, Search, Play, Maximize2, Trash2, FileText, Music, X, ArrowDownAZ, ListMusic, Wand2, Loader2,
+    Guitar, Plus, Search, Play, Maximize2, Trash2, FileText, Music, X, ArrowDownAZ, ListMusic, Wand2, Loader2, BookOpen,
 } from 'lucide-react';
 import { Button } from '@/app/components/ui/button';
 import StatusPill from '@/app/components/StatusPill';
-import { useCover, STATUSES, statusOf } from '@/lib/repertoire';
+import { useCover, STATUSES, statusOf, transposeOf } from '@/lib/repertoire';
+import PrintSongbook from '@/app/components/PrintSongbook';
 import { formatDuration, findLyrics } from '@/lib/music';
 import { youtubeId } from '@/lib/youtube';
 import { looksLikeChordsOverLyrics } from '@/lib/chords';
@@ -129,6 +130,7 @@ function SongRow({ song, index, accent, v2, canModify, canDelete, highlight, onO
 
 export default function RepertoirePanel({
     songs,
+    groupName = '',
     accent = '#FFAA2B',
     v2,
     canAdd,
@@ -198,6 +200,11 @@ export default function RepertoirePanel({
     const readyTotal = readySongs.reduce((t, s) => t + (s.duration_seconds || 0), 0);
     const filtered = query.trim() || (v2 && filter !== 'all');
 
+    // Carnet : les grilles des morceaux affichés (filtre et tri compris)
+    const [printing, setPrinting] = useState(false);
+    const printable = list.filter((s) => s.lyrics?.trim());
+    const bookLabel = query.trim() ? `« ${query.trim()} »` : v2 && filter !== 'all' ? statusOf(filter).label : 'Répertoire';
+
     return (
         <div className="glass rounded-xl p-5">
             {/* En-tête */}
@@ -246,6 +253,18 @@ export default function RepertoirePanel({
                             <span className="rounded-full bg-white/10 px-1.5 font-mono text-[10px]">{missing.length}</span>
                         </Button>
                     ) : null}
+                    {printable.length > 0 && (
+                        <Button
+                            size="sm"
+                            variant="ghost"
+                            onClick={() => setPrinting(true)}
+                            aria-label={`Imprimer les grilles affichées (${printable.length})`}
+                            title={`Imprimer les grilles des morceaux affichés, une par page (${printable.length})`}
+                        >
+                            <BookOpen className="h-3.5 w-3.5" />
+                            <span className="hidden lg:inline">Carnet</span>
+                        </Button>
+                    )}
                     {list.length > 0 && (
                         <Button size="sm" variant="outline" onClick={() => onStage(list, 0)} title="Enchaîner les morceaux affichés en plein écran">
                             <ListMusic className="h-3.5 w-3.5" />
@@ -365,6 +384,14 @@ export default function RepertoirePanel({
                         />
                     ))}
                 </ul>
+            )}
+            {printing && (
+                <PrintSongbook
+                    groupName={groupName}
+                    subtitle={bookLabel}
+                    songs={printable.map((s) => ({ ...s, steps: transposeOf(s, v2), note: '' }))}
+                    onDone={() => setPrinting(false)}
+                />
             )}
         </div>
     );

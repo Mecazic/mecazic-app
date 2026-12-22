@@ -428,6 +428,7 @@ function GroupView() {
                         <div className="flex flex-col gap-5 lg:col-span-2">
                             <RepertoirePanel
                                 songs={repertoire}
+                                groupName={group.name}
                                 accent={group.color}
                                 v2={v2}
                                 canAdd={isMyGroup || canEdit}
