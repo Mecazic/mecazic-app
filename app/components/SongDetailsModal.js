@@ -10,7 +10,7 @@
 import { useEffect, useRef, useState } from 'react';
 import {
     Trash2, Pencil, ExternalLink, Music, Maximize2, Play, Download, Loader2,
-    Guitar, FileText, Info, Headphones, Check, AlertCircle, Clock, Gauge, KeyRound, StickyNote,
+    Guitar, FileText, Info, Headphones, Check, AlertCircle, Clock, Gauge, KeyRound, StickyNote, RefreshCw, ListMusic,
 } from 'lucide-react';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/app/components/ui/dialog';
 import { Button } from '@/app/components/ui/button';
@@ -18,11 +18,12 @@ import { Input } from '@/app/components/ui/input';
 import { useConfirm } from '@/app/components/ui/confirm-dialog';
 import ChordSheet from '@/app/components/ChordSheet';
 import ChordEditor from '@/app/components/ChordEditor';
+import LyricsVersions from '@/app/components/LyricsVersions';
 import StatusPill from '@/app/components/StatusPill';
 import { usePlayer } from '@/app/contexts/PlayerContext';
 import { youtubeId } from '@/lib/youtube';
 import { findLyrics, formatDuration, parseDuration } from '@/lib/music';
-import { isChord, transposeKey } from '@/lib/chords';
+import { isChord, parseSheet, transposeKey } from '@/lib/chords';
 import { updateSong, deleteSong, useCover } from '@/lib/repertoire';
 import { cn } from '@/lib/utils';
 
@@ -82,6 +83,7 @@ export default function SongDetailsModal({
     const [savingLyrics, setSavingLyrics] = useState(false);
     const [fetching, setFetching] = useState(false);
     const [fetchMsg, setFetchMsg] = useState('');
+    const [versions, setVersions] = useState(false); // panneau « Autres paroles »
     const { confirm, notice, confirmUi } = useConfirm();
     const { play, current } = usePlayer();
     const cover = useCover(song, { persist: canModify });
@@ -128,6 +130,27 @@ export default function SongDetailsModal({
         }
     };
 
+    // Remplace les paroles par une autre version (confirmation si la grille a des accords)
+    const pickVersion = async (v) => {
+        if (song.lyrics?.trim() && parseSheet(song.lyrics).hasChords) {
+            const ok = await confirm({
+                title: 'Remplacer la grille ?',
+                description: 'Ta grille contient des accords : ils seront remplacés par ces paroles (sans accords).',
+                actionLabel: 'Remplacer',
+            });
+            if (!ok) return false;
+        }
+        if (canModify) {
+            const ok = await apply({ lyrics: v.lyrics });
+            if (!ok) return false;
+        } else {
+            setSong((s) => ({ ...s, lyrics: v.lyrics }));
+        }
+        setFetchMsg('');
+        setVersions(false);
+        return true;
+    };
+
     const handleDelete = async () => {
         const ok = await confirm({
             title: `Supprimer « ${song.title} » ?`,
@@ -149,7 +172,7 @@ export default function SongDetailsModal({
     const q = encodeURIComponent(`${song?.artist || ''} ${song?.title || ''}`.trim());
     const transpose = transposeFor ? transposeFor(song) : song.transpose || 0;
     const hasLyrics = Boolean(song?.lyrics?.trim());
-    const sheetFills = tab === 'sheet' && hasLyrics && !editing; // la grille prend toute la hauteur
+    const sheetFills = tab === 'sheet' && hasLyrics && !editing && !versions; // la grille prend toute la hauteur
 
     // ------------------------------------------------------------------ onglet Infos
     const [info, setInfo] = useState(null);
@@ -337,7 +360,16 @@ export default function SongDetailsModal({
                     )}
                 >
                     {tab === 'sheet' && (
-                        editing ? (
+                        versions ? (
+                            <LyricsVersions
+                                title={song.title}
+                                artist={song.artist}
+                                duration={song.duration_seconds}
+                                current={song.lyrics}
+                                onPick={pickVersion}
+                                onCancel={() => setVersions(false)}
+                            />
+                        ) : editing ? (
                             <div className="flex flex-col gap-3">
                                 <ChordEditor
                                     value={draft}
@@ -378,6 +410,10 @@ export default function SongDetailsModal({
                                             <Pencil className="h-3.5 w-3.5" />
                                             Modifier la grille
                                         </Button>
+                                        <Button variant="ghost" size="sm" onClick={() => setVersions(true)} title="Pas les bonnes paroles ? Choisir une autre version">
+                                            <RefreshCw className="h-3.5 w-3.5" />
+                                            Autres paroles
+                                        </Button>
                                         <a
                                             href={`https://www.ultimate-guitar.com/search.php?search_type=title&value=${q}`}
                                             target="_blank"
@@ -404,6 +440,10 @@ export default function SongDetailsModal({
                                     <Button onClick={autoFetch} disabled={fetching}>
                                         {fetching ? <Loader2 className="h-4 w-4 animate-spin" /> : <Download className="h-4 w-4" />}
                                         {fetching ? 'Recherche…' : 'Récupérer les paroles'}
+                                    </Button>
+                                    <Button variant="outline" onClick={() => setVersions(true)}>
+                                        <ListMusic className="h-4 w-4" />
+                                        Choisir une version
                                     </Button>
                                     {canModify && (
                                         <Button variant="outline" onClick={() => { setDraft(''); setEditing(true); }}>
