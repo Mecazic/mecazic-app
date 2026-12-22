@@ -9,6 +9,7 @@ import { Button } from '@/app/components/ui/button';
 import ReservationModal from './ReservationModal';
 import ReservationDetail from './ReservationDetail';
 import { readCache, writeCache, clearCache } from '@/lib/pagecache';
+import { smoothScroll } from '@/lib/motion';
 
 // Réservations d'une semaine (lundi → dimanche), pour le cache et le préchargement
 const weekKey = (monday) => `resa:${ymd(monday)}`;
@@ -110,7 +111,7 @@ export default function Calendar() {
             const ruler = 56;
             const col = (el.scrollWidth - ruler) / 7;
             const left = idx >= 0 && idx < 7 ? Math.max(0, idx * col - col * 0.25) : 0;
-            el.scrollTo({ left, behavior: el.scrollLeft === 0 && left === 0 ? 'auto' : 'smooth' });
+            el.scrollTo({ left, behavior: el.scrollLeft === 0 && left === 0 ? 'auto' : smoothScroll() });
         });
         return () => cancelAnimationFrame(raf);
     }, [currentWeekStart]);

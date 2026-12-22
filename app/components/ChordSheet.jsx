@@ -21,6 +21,7 @@ import PrintPortal from '@/app/components/PrintPortal';
 import SheetBody from '@/app/components/SheetBody';
 import ChordDiagram, { PianoDiagram } from '@/app/components/ChordDiagram';
 import { cn } from '@/lib/utils';
+import { smoothScroll } from '@/lib/motion';
 import { parseSheet, transposeChord, preferFlats, guessKey, capoSuggestion, simplifyChord, latinChord, chordName, sheetText } from '@/lib/chords';
 import { useLocalState } from '@/lib/repertoire';
 import { useMetronome } from '@/lib/metronome';
@@ -323,7 +324,7 @@ export default function ChordSheet({
         const row = navRef.current;
         const chip = row?.querySelector(`[data-nav="${activeSec}"]`);
         if (!row || !chip || row.scrollWidth <= row.clientWidth) return;
-        row.scrollTo({ left: Math.max(0, chip.offsetLeft - row.clientWidth / 2 + chip.offsetWidth / 2), behavior: 'smooth' });
+        row.scrollTo({ left: Math.max(0, chip.offsetLeft - row.clientWidth / 2 + chip.offsetWidth / 2), behavior: smoothScroll() });
     }, [activeSec]);
     const jumpTo = (i) => {
         const el = scrollRef.current;
@@ -333,7 +334,7 @@ export default function ChordSheet({
         if (scrolling && followMusic) setScrolling(false); // on quitte le suivi de la vidéo
         // pendant un défilement, saut net (le défilement auto repart de là) ; sinon, glissé
         if (scrolling) el.scrollTop = top;
-        else el.scrollTo({ top, behavior: 'smooth' });
+        else el.scrollTo({ top, behavior: smoothScroll() });
     };
     const nextChorus = () => {
         const choruses = sectionNav.filter((s) => s.chorus);

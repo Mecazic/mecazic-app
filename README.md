@@ -29,6 +29,7 @@ Plateforme web de gestion de l'association musique **Mecazic** de l'ISAE-Supmeca
 - Planification des événements (galas, afterworks, concerts)
 - Programme des passages par groupe : horaire, durée, ordre de passage
 - Setlist détaillée par passage : chansons, durées, répartition des rôles (« qui joue quoi »)
+- Heure prévue de chaque morceau (début du passage + durées cumulées) et « fin vers 21:42 » ; setlist plus longue que le passage signalée en rouge (« dépasse de 5:25 ») ; heures reprises dans le texte WhatsApp et la feuille de scène
 - Setlist montée depuis le répertoire du groupe (cases à cocher dans l'ordre, total face à la durée du passage) et jouée en mode scène
 - « Copier la grille » : la grille telle qu'affichée (tonalité choisie, capo, Do Ré Mi, accords simplifiés ou paroles seules) en texte, accords alignés au-dessus des paroles, prête à coller dans WhatsApp, Discord ou une note
 - Notation française : « Do Ré » affiche les grilles en Lam, Do, Sol (diagrammes, tonalités du répertoire et de la setlist, carnets imprimés compris) ; une grille peut aussi être écrite ou collée directement en `[Lam]` / « Lam Fa Do Sol » au-dessus des paroles, et la tonalité saisie en « Rém » ; transposition et capo marchent pareil

@@ -12,7 +12,7 @@ import PrintSongbook from './PrintSongbook';
 import {
     DropdownMenu, DropdownMenuTrigger, DropdownMenuContent, DropdownMenuItem,
 } from '@/app/components/ui/dropdown-menu';
-import { setlistText, playedKey, moveItem, matchRepertoire, readiness } from '@/lib/setlist';
+import { setlistText, playedKey, moveItem, matchRepertoire, readiness, songClock } from '@/lib/setlist';
 import SortableRows from './SortableRows';
 import { concertIcs, programText, downloadIcs } from '@/lib/ics';
 import { cn } from '@/lib/utils';
@@ -471,6 +471,10 @@ export default function ConcertDetail({ concert, onBack, onRefresh, groups, user
                                 const fillPercent = set.duration_minutes > 0
                                     ? Math.min(100, (songsDuration / 60 / set.duration_minutes) * 100)
                                     : 0;
+                                // setlist plus longue que le passage : de combien
+                                const overBy = set.duration_minutes > 0 ? songsDuration - set.duration_minutes * 60 : 0;
+                                // heure prévue de chaque morceau (début du passage + durées cumulées)
+                                const clock = songClock(set.start_time, setSongs);
                                 const color = set.groups?.color || '#666';
 
                                 return (
@@ -621,8 +625,9 @@ export default function ConcertDetail({ concert, onBack, onRefresh, groups, user
                                                             className="h-full rounded-full opacity-60"
                                                             style={{ width: `${fillPercent}%`, backgroundColor: color }}
                                                         />
-                                                        <span className="absolute -top-4 right-0 font-mono text-[10px] text-muted-foreground">
+                                                        <span className={cn('absolute -top-4 right-0 font-mono text-[10px]', overBy > 0 ? 'text-destructive' : 'text-muted-foreground')}>
                                                             {formatDuration(songsDuration)} / {set.duration_minutes}:00
+                                                            {overBy > 0 ? ` · dépasse de ${formatDuration(overBy)}` : clock.end ? ` · fin vers ${clock.end}` : ''}
                                                         </span>
                                                     </div>
                                                 )}
@@ -785,6 +790,11 @@ export default function ConcertDetail({ concert, onBack, onRefresh, groups, user
                                                                                 aria-label={`Mode scène : ${song.title}`}
                                                                             ><Maximize2 className="h-3.5 w-3.5" /></button>
                                                                         ) : null}
+                                                                        {clock.starts[songIdx] && (
+                                                                            <div className="hidden shrink-0 font-mono text-[11px] text-muted-foreground/70 tabular-nums sm:block" title="Heure prévue (début du passage + durées des morceaux précédents)">
+                                                                                {clock.starts[songIdx]}
+                                                                            </div>
+                                                                        )}
                                                                         <div className="shrink-0 font-mono text-sm font-semibold text-muted-foreground">
                                                                             {formatDuration(song.duration_seconds)}
                                                                         </div>

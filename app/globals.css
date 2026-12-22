@@ -462,6 +462,9 @@ html {
   font-family: 'IBM Plex Mono', ui-monospace, monospace;
   font-size: 0.5em;
 }
+.print-clock {
+  color: #666;
+}
 .print-key {
   font-weight: 700;
   border: 1.5px solid #000;
