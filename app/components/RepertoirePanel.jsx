@@ -6,12 +6,12 @@
 
 import { useMemo, useState } from 'react';
 import {
-    Guitar, Plus, Search, Play, Maximize2, Trash2, FileText, Music, X, ArrowDownAZ, ListMusic,
+    Guitar, Plus, Search, Play, Maximize2, Trash2, FileText, Music, X, ArrowDownAZ, ListMusic, Wand2, Loader2,
 } from 'lucide-react';
 import { Button } from '@/app/components/ui/button';
 import StatusPill from '@/app/components/StatusPill';
 import { useCover, STATUSES, statusOf } from '@/lib/repertoire';
-import { formatDuration } from '@/lib/music';
+import { formatDuration, findLyrics } from '@/lib/music';
 import { youtubeId } from '@/lib/youtube';
 import { looksLikeChordsOverLyrics } from '@/lib/chords';
 import { cn } from '@/lib/utils';
@@ -141,8 +141,35 @@ export default function RepertoirePanel({
     onPlay,
     onStatusChange,
     onDelete,
+    onSaveLyrics, // (song, { lyrics, duration_seconds? }) => Promise : remplissage des paroles manquantes
 }) {
     const [query, setQuery] = useState('');
+    const [filling, setFilling] = useState(null); // { done, total, found } pendant / après le remplissage
+
+    // Paroles manquantes : on les cherche une par une (LRCLIB puis lyrics.ovh)
+    const missing = songs.filter((s) => !s.lyrics?.trim() && s.artist?.trim());
+    const fillLyrics = async () => {
+        const todo = [...missing];
+        let found = 0;
+        setFilling({ done: 0, total: todo.length, found: 0, running: true });
+        for (let i = 0; i < todo.length; i++) {
+            const s = todo[i];
+            try {
+                const res = await findLyrics({ title: s.title, artist: s.artist, duration: s.duration_seconds });
+                if (res?.lyrics) {
+                    const fields = { lyrics: res.lyrics };
+                    if (!s.duration_seconds && res.duration) fields.duration_seconds = Math.round(res.duration);
+                    await onSaveLyrics(s, fields);
+                    found++;
+                }
+            } catch (err) {
+                console.error('Paroles', s.title, err);
+            }
+            setFilling({ done: i + 1, total: todo.length, found, running: true });
+        }
+        setFilling({ done: todo.length, total: todo.length, found, running: false });
+        setTimeout(() => setFilling((f) => (f && !f.running ? null : f)), 5000);
+    };
     const [filter, setFilter] = useState('all');
     const [sort, setSort] = useState('title');
 
@@ -189,6 +216,36 @@ export default function RepertoirePanel({
                     </span>
                 )}
                 <div className="ml-auto flex items-center gap-2">
+                    {filling ? (
+                        <span
+                            className="flex items-center gap-1.5 rounded-lg border border-white/10 bg-white/[0.04] px-2.5 py-1.5 text-xs text-muted-foreground animate-in fade-in duration-200"
+                            role="status"
+                        >
+                            {filling.running ? (
+                                <>
+                                    <Loader2 className="h-3.5 w-3.5 animate-spin text-signal" />
+                                    Paroles… {filling.done}/{filling.total}
+                                </>
+                            ) : (
+                                <>
+                                    <FileText className="h-3.5 w-3.5 text-chart-3" />
+                                    {filling.found} trouvée{filling.found > 1 ? 's' : ''}
+                                    {filling.total - filling.found > 0 ? ` · ${filling.total - filling.found} introuvable${filling.total - filling.found > 1 ? 's' : ''}` : ''}
+                                </>
+                            )}
+                        </span>
+                    ) : canModify && onSaveLyrics && missing.length > 0 ? (
+                        <Button
+                            size="sm"
+                            variant="ghost"
+                            onClick={fillLyrics}
+                            title="Chercher automatiquement les paroles des morceaux qui n'en ont pas"
+                        >
+                            <Wand2 className="h-3.5 w-3.5" />
+                            <span className="hidden sm:inline">Compléter les paroles</span>
+                            <span className="rounded-full bg-white/10 px-1.5 font-mono text-[10px]">{missing.length}</span>
+                        </Button>
+                    ) : null}
                     {list.length > 0 && (
                         <Button size="sm" variant="outline" onClick={() => onStage(list, 0)} title="Enchaîner les morceaux affichés en plein écran">
                             <ListMusic className="h-3.5 w-3.5" />

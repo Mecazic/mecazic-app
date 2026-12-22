@@ -34,6 +34,44 @@ const GROUP_COLORS = [
     { color: '#06B6D4', label: 'Cyan' },
 ];
 
+// Squelette pendant le chargement : la page garde sa forme, pas de saut.
+function GroupSkeleton() {
+    const block = 'animate-pulse rounded-lg bg-white/[0.05]';
+    return (
+        <div aria-busy="true" aria-label="Chargement du groupe">
+            <div className="glass mb-6 overflow-hidden rounded-xl">
+                <div className={`${block} h-28 rounded-none`} />
+                <div className="flex items-center gap-4 p-5">
+                    <div className={`${block} h-16 w-16 rounded-xl`} />
+                    <div className="flex flex-1 flex-col gap-2">
+                        <div className={`${block} h-6 w-48`} />
+                        <div className={`${block} h-3.5 w-72 max-w-full`} />
+                    </div>
+                </div>
+            </div>
+            <div className="grid gap-6 lg:grid-cols-3">
+                <div className="glass flex flex-col gap-3 rounded-xl p-5 lg:col-span-2">
+                    <div className={`${block} h-6 w-40`} />
+                    {[0, 1, 2, 3, 4].map((i) => (
+                        <div key={i} className="flex items-center gap-3" style={{ opacity: 1 - i * 0.15 }}>
+                            <div className={`${block} h-11 w-11`} />
+                            <div className="flex flex-1 flex-col gap-1.5">
+                                <div className={`${block} h-3.5 w-1/3`} />
+                                <div className={`${block} h-3 w-1/4`} />
+                            </div>
+                            <div className={`${block} h-6 w-20`} />
+                        </div>
+                    ))}
+                </div>
+                <div className="flex flex-col gap-6">
+                    <div className={`glass ${block} h-40 rounded-xl`} />
+                    <div className={`glass ${block} h-56 rounded-xl`} />
+                </div>
+            </div>
+        </div>
+    );
+}
+
 export default function GroupPage() {
     const { id } = useParams();
     const router = useRouter();
@@ -246,9 +284,7 @@ export default function GroupPage() {
     return (
         <AppShell>
             {loading ? (
-                <div className="flex items-center justify-center py-28">
-                    <Loader2 className="h-6 w-6 animate-spin text-signal" />
-                </div>
+                <GroupSkeleton />
             ) : notFound || !group ? (
                 <div className="flex flex-col items-center gap-2 py-16 text-center">
                     <Users className="h-12 w-12 text-muted-foreground/40" />
@@ -361,6 +397,11 @@ export default function GroupPage() {
                                 onPlay={(song, videoId) => play({ videoId, title: song.title, artist: song.artist })}
                                 onStatusChange={handleStatusChange}
                                 onDelete={handleDeleteSong}
+                                onSaveLyrics={async (song, fields) => {
+                                    const { data, error } = await updateSong(song.id, fields);
+                                    if (error) throw error;
+                                    patchSong(data || { id: song.id, ...fields });
+                                }}
                             />
                         </div>
 
