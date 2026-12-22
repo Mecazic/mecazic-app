@@ -13,7 +13,8 @@
 // - `stage` : mode scène plein écran (gros texte, barre en bas, raccourcis)
 
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Minus, Plus, RotateCcw, Play, Pause, Save, Check, Loader2, Grid3x3 } from 'lucide-react';
+import { Minus, Plus, RotateCcw, Play, Pause, Save, Check, Loader2, Grid3x3, Printer } from 'lucide-react';
+import PrintPortal from '@/app/components/PrintPortal';
 import ChordDiagram from '@/app/components/ChordDiagram';
 import { cn } from '@/lib/utils';
 import { parseSheet, transposeChord, preferFlats, wordsOf, isChord } from '@/lib/chords';
@@ -55,6 +56,8 @@ export default function ChordSheet({
     capo = 0,
     duration = null,
     bpm = null,
+    title = '',
+    artist = '',
     transpose = 0,
     onSaveTranspose,
     saveLabel = 'Pour le groupe',
@@ -69,6 +72,7 @@ export default function ChordSheet({
     const [tempo, setTempo] = useState(bpm || 100);
     useEffect(() => { setTempo(bpm || 100); }, [bpm]);
     const metro = useMetronome(tempo);
+    const [printing, setPrinting] = useState(false);
     const [steps, setSteps] = useState(transpose || 0);
     useEffect(() => { setSteps(transpose || 0); }, [transpose]);
 
@@ -345,8 +349,8 @@ export default function ChordSheet({
         );
     };
 
-    const grid = (
-        <div style={{ fontSize: `${size}px` }} className="select-text">
+    const renderGrid = (fontSize) => (
+        <div style={{ fontSize }} className="select-text">
             {sheet.sections
                 // paroles seules : une section faite uniquement d'accords (intro, solo) disparaît
                 .filter((sec) => showChords || sec.lines.some((l) => l.comment || (!l.empty && !l.chordOnly)))
@@ -372,6 +376,29 @@ export default function ChordSheet({
             ))}
         </div>
     );
+    const grid = renderGrid(`${size}px`);
+
+    // Impression : exactement ce qui est affiché (tonalité choisie, accords ou paroles seules)
+    const lineCount = sheet.sections.reduce((t, sec) => t + sec.lines.length + 1, 0);
+    const shownKey = refKey ? (steps ? transposeChord(refKey, steps, useFlats) : refKey) : '';
+    const printView = printing && (
+        <PrintPortal onDone={() => setPrinting(false)}>
+            <div className="print-sheet">
+                <header className="print-head">
+                    <div>
+                        <div className="print-group">{title || 'Grille'}</div>
+                        {artist && <div className="print-meta" style={{ textAlign: 'left' }}>{artist}</div>}
+                    </div>
+                    <div className="print-meta">
+                        {[shownKey && `Tonalité ${shownKey}`, capoValue > 0 && `Capo ${capoValue}`, bpm && `${bpm} BPM`].filter(Boolean).join('  ·  ')}
+                    </div>
+                </header>
+                <div className={cn('print-chords', lineCount > 46 && 'print-cols-2')}>
+                    {renderGrid(lineCount > 46 ? '10.5pt' : '12.5pt')}
+                </div>
+            </div>
+        </PrintPortal>
+    );
 
     if (stage) {
         return (
@@ -391,9 +418,11 @@ export default function ChordSheet({
     return (
         <div className={cn('flex flex-col gap-3', fill && 'min-h-0 flex-1', className)}>
             {toolbar}
-            {showChords && sheet.chords.length > 0 && (
-                <div className="flex shrink-0 flex-col gap-2">
-                    <div className="flex flex-wrap items-center gap-1.5">
+            {printView}
+            <div className="flex shrink-0 flex-col gap-2">
+                <div className="flex flex-wrap items-center gap-1.5">
+                    {showChords && sheet.chords.length > 0 && (
+                    <>
                         <span className="mr-1 text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">Accords</span>
                         {sheet.chords.slice(0, 24).map((c) => (
                             <span key={c} className="rounded-md border border-white/10 bg-white/[0.04] px-1.5 py-0.5 font-mono text-[11px] font-semibold text-signal">
@@ -413,9 +442,19 @@ export default function ChordSheet({
                             <Grid3x3 className="h-3 w-3" />
                             Diagrammes
                         </button>
-                    </div>
+                    </>
+                    )}
+                    <button
+                        type="button"
+                        onClick={() => setPrinting(true)}
+                        className="ml-auto flex h-6 items-center gap-1 rounded-md px-2 text-[11px] font-semibold text-muted-foreground transition-colors hover:bg-white/[0.06] hover:text-cream"
+                        title="Imprimer la grille telle qu'affichée (tonalité, accords ou paroles seules)"
+                    >
+                        <Printer className="h-3 w-3" />
+                        Imprimer
+                    </button>
                 </div>
-            )}
+            </div>
             <div
                 ref={scrollRef}
                 className={cn(

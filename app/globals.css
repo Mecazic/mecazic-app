@@ -475,3 +475,24 @@ html {
   font-family: 'IBM Plex Mono', ui-monospace, monospace;
   font-size: 10pt;
 }
+
+/* Grille d'accords imprimée (ChordSheet → Imprimer) : tout en noir, accords en gras,
+   refrain marqué d'un filet ; 2 colonnes pour les longues grilles. */
+.print-chords {
+  font-family: 'Inter', system-ui, sans-serif;
+}
+.print-chords * {
+  color: #000 !important;
+  background: transparent !important;
+  border-color: #000 !important;
+}
+.print-chords .text-signal {
+  font-weight: 800;
+}
+.print-chords section {
+  break-inside: avoid;
+}
+.print-cols-2 {
+  column-count: 2;
+  column-gap: 10mm;
+}

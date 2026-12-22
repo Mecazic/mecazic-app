@@ -4,32 +4,16 @@
 // de la scène. Rendue dans un portail .print-root (seul élément imprimé), puis
 // la boîte d'impression du navigateur s'ouvre.
 
-import { useEffect, useRef, useState } from 'react';
-import { createPortal } from 'react-dom';
+import PrintPortal from '@/app/components/PrintPortal';
 import { fmt } from '@/lib/setlist';
 
 export default function PrintSetlist({ concertName, date, groupName, startTime, durationMinutes, items, auto = true, onDone }) {
-    // ref : l'impression ne doit partir qu'une fois, même si le parent se re-rend
-    const [mounted, setMounted] = useState(false);
-    useEffect(() => setMounted(true), []);
-    const doneRef = useRef(onDone);
-    doneRef.current = onDone;
-    useEffect(() => {
-        if (!auto || !mounted) return undefined;
-        const done = () => doneRef.current?.();
-        window.addEventListener('afterprint', done, { once: true });
-        // laisse le temps au portail d'être peint avant d'ouvrir l'impression
-        const t = setTimeout(() => window.print(), 60);
-        return () => { clearTimeout(t); window.removeEventListener('afterprint', done); };
-    }, [auto, mounted]);
-
     const total = items.reduce((t, it) => t + (it.song.duration_seconds || 0), 0);
     // plus il y a de morceaux, plus on resserre (une seule page A4)
     const big = items.length <= 10 ? 30 : items.length <= 15 ? 24 : 19;
 
-    if (!mounted) return null; // portail seulement côté navigateur (pas d'écart d'hydratation)
-    return createPortal(
-        <div className="print-root" aria-hidden={auto ? 'true' : undefined}>
+    return (
+        <PrintPortal auto={auto} onDone={onDone}>
             <div className="print-sheet">
                 <header className="print-head">
                     <div className="print-group">{groupName}</div>
@@ -61,7 +45,6 @@ export default function PrintSetlist({ concertName, date, groupName, startTime, 
                     <span>Mecazic</span>
                 </footer>
             </div>
-        </div>,
-        document.body
+        </PrintPortal>
     );
 }
