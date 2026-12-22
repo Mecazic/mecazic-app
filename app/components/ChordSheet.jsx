@@ -13,7 +13,8 @@
 // - `stage` : mode scène plein écran (gros texte, barre en bas, raccourcis)
 
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Minus, Plus, RotateCcw, Play, Pause, Save, Check, Loader2 } from 'lucide-react';
+import { Minus, Plus, RotateCcw, Play, Pause, Save, Check, Loader2, Grid3x3 } from 'lucide-react';
+import ChordDiagram from '@/app/components/ChordDiagram';
 import { cn } from '@/lib/utils';
 import { parseSheet, transposeChord, preferFlats, wordsOf, isChord } from '@/lib/chords';
 import { useLocalState } from '@/lib/repertoire';
@@ -66,6 +67,7 @@ export default function ChordSheet({
 
     const [sizeIdx, setSizeIdx] = useLocalState(stage ? 'stage:size' : 'sheet:size', stage ? 4 : 1);
     const [lyricsOnly, setLyricsOnly] = useLocalState('sheet:lyricsOnly', false);
+    const [showDiagrams, setShowDiagrams] = useLocalState('sheet:diagrams', false);
     const [scrolling, setScrolling] = useState(false);
     const [rateIdx, setRateIdx] = useState(2);
     const [savingKey, setSavingKey] = useState('idle'); // idle | saving | saved
@@ -344,22 +346,43 @@ export default function ChordSheet({
         <div className={cn('flex flex-col gap-3', fill && 'min-h-0 flex-1', className)}>
             {toolbar}
             {showChords && sheet.chords.length > 0 && (
-                <div className="flex flex-wrap items-center gap-1.5">
-                    <span className="mr-1 text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">Accords</span>
-                    {sheet.chords.slice(0, 24).map((c) => (
-                        <span key={c} className="rounded-md border border-white/10 bg-white/[0.04] px-1.5 py-0.5 font-mono text-[11px] font-semibold text-signal">
-                            {tx(c)}
-                        </span>
-                    ))}
+                <div className="flex shrink-0 flex-col gap-2">
+                    <div className="flex flex-wrap items-center gap-1.5">
+                        <span className="mr-1 text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">Accords</span>
+                        {sheet.chords.slice(0, 24).map((c) => (
+                            <span key={c} className="rounded-md border border-white/10 bg-white/[0.04] px-1.5 py-0.5 font-mono text-[11px] font-semibold text-signal">
+                                {tx(c)}
+                            </span>
+                        ))}
+                        <button
+                            type="button"
+                            onClick={() => setShowDiagrams((v) => !v)}
+                            aria-expanded={showDiagrams}
+                            className={cn(
+                                'ml-1 flex h-6 items-center gap-1 rounded-md px-2 text-[11px] font-semibold transition-colors',
+                                showDiagrams ? 'bg-signal/15 text-signal' : 'text-muted-foreground hover:bg-white/[0.06] hover:text-cream'
+                            )}
+                            title="Doigtés guitare des accords du morceau"
+                        >
+                            <Grid3x3 className="h-3 w-3" />
+                            Diagrammes
+                        </button>
+                    </div>
                 </div>
             )}
             <div
                 ref={scrollRef}
                 className={cn(
                     'overflow-y-auto rounded-xl border border-white/10 bg-black/25 p-4 sm:p-5',
-                    fill ? 'min-h-[160px] flex-1' : 'max-h-[min(58dvh,560px)]'
+                    fill ? 'min-h-[140px] flex-1' : 'max-h-[min(58dvh,560px)]'
                 )}
             >
+                {/* diagrammes dans la zone qui défile : jamais de débordement */}
+                {showChords && showDiagrams && sheet.chords.length > 0 && (
+                    <div className="mb-4 flex gap-2 overflow-x-auto border-b border-white/10 pb-3 animate-in fade-in slide-in-from-top-1 duration-200">
+                        {sheet.chords.slice(0, 24).map((c) => <ChordDiagram key={c} name={tx(c)} />)}
+                    </div>
+                )}
                 {grid}
             </div>
         </div>
