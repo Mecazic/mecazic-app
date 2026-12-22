@@ -19,7 +19,7 @@ import { findSyncedLyrics } from '@/lib/music';
 import { alignLyrics, usableAlignment, indexAt } from '@/lib/lyricsync';
 import PrintPortal from '@/app/components/PrintPortal';
 import SheetBody from '@/app/components/SheetBody';
-import ChordDiagram, { PianoDiagram } from '@/app/components/ChordDiagram';
+import ChordDiagram, { PianoDiagram, BassDiagram } from '@/app/components/ChordDiagram';
 import { cn } from '@/lib/utils';
 import { smoothScroll } from '@/lib/motion';
 import { parseSheet, transposeChord, preferFlats, guessKey, capoSuggestion, simplifyChord, latinChord, chordName, sheetText } from '@/lib/chords';
@@ -103,7 +103,7 @@ export default function ChordSheet({
     const [simple, setSimple] = useLocalState('sheet:simple', false); // accords simplifiés (débutants)
     const [latinPref, setLatinPref] = useLocalState('sheet:latin', null); // Do Ré Mi ; null = comme la grille est écrite
     const [showDiagrams, setShowDiagrams] = useLocalState('sheet:diagrams', false);
-    const [instrument, setInstrument] = useLocalState('sheet:instrument', 'guitar'); // guitar | piano
+    const [instrument, setInstrument] = useLocalState('sheet:instrument', 'guitar'); // guitar | piano | bass
     const [scrolling, setScrolling] = useState(false);
     const [rateIdx, setRateIdx] = useState(2);
     const [savingKey, setSavingKey] = useState('idle'); // idle | saving | saved
@@ -718,14 +718,14 @@ export default function ChordSheet({
                                 'ml-1 flex h-6 items-center gap-1 rounded-md px-2 text-[11px] font-semibold transition-colors',
                                 showDiagrams ? 'bg-signal/15 text-signal' : 'text-muted-foreground hover:bg-white/[0.06] hover:text-cream'
                             )}
-                            title="Doigtés des accords du morceau (guitare ou piano)"
+                            title="Doigtés des accords du morceau (guitare, piano ou basse)"
                         >
                             <Grid3x3 className="h-3 w-3" />
                             Diagrammes
                         </button>
                         {showDiagrams && (
                             <div className="flex h-6 items-center rounded-md border border-white/10 p-0.5 animate-in fade-in duration-200" role="radiogroup" aria-label="Instrument des diagrammes">
-                                {[['guitar', 'Guitare'], ['piano', 'Piano']].map(([v, label]) => (
+                                {[['guitar', 'Guitare'], ['piano', 'Piano'], ['bass', 'Basse']].map(([v, label]) => (
                                     <button
                                         key={v}
                                         type="button"
@@ -759,6 +759,9 @@ export default function ChordSheet({
                     <div className="mb-4 flex gap-2 overflow-x-auto border-b border-white/10 pb-3 animate-in fade-in slide-in-from-top-1 duration-200">
                         {instrument === 'piano'
                             ? soundChords.map((c) => <PianoDiagram key={c} name={c} label={show(c)} noteName={show} />)
+                            : instrument === 'bass'
+                            // la basse joue les notes réelles (pas de capo), comme le piano
+                            ? soundChords.map((c) => <BassDiagram key={c} name={c} label={show(c)} noteName={show} />)
                             : shownChords.map((c) => <ChordDiagram key={c} name={c} label={show(c)} />)}
                     </div>
                 )}

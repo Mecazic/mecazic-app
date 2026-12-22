@@ -31,6 +31,7 @@ Plateforme web de gestion de l'association musique **Mecazic** de l'ISAE-Supmeca
 - Setlist détaillée par passage : chansons, durées, répartition des rôles (« qui joue quoi »)
 - Heure prévue de chaque morceau (début du passage + durées cumulées) et « fin vers 21:42 » ; setlist plus longue que le passage signalée en rouge (« dépasse de 5:25 ») ; heures reprises dans le texte WhatsApp et la feuille de scène
 - Setlist montée depuis le répertoire du groupe (cases à cocher dans l'ordre, total face à la durée du passage) et jouée en mode scène
+- Diagrammes guitare, piano ou basse : pour la basse, manche à 4 cordes (cases 0 à 7) avec la note de basse (fondamentale, ou basse imposée : G/B → B) et sa quinte (juste, diminuée ou augmentée selon l'accord)
 - « Copier la grille » : la grille telle qu'affichée (tonalité choisie, capo, Do Ré Mi, accords simplifiés ou paroles seules) en texte, accords alignés au-dessus des paroles, prête à coller dans WhatsApp, Discord ou une note
 - Notation française : « Do Ré » affiche les grilles en Lam, Do, Sol (diagrammes, tonalités du répertoire et de la setlist, carnets imprimés compris) ; une grille peut aussi être écrite ou collée directement en `[Lam]` / « Lam Fa Do Sol » au-dessus des paroles, et la tonalité saisie en « Rém » ; transposition et capo marchent pareil
 - « Simples » : accords simplifiés pour débuter (Am7 → Am, G/B → G, Cadd9 → C, Dsus4 → D), grille, liste et diagrammes compris ; mémorisé sur l'appareil

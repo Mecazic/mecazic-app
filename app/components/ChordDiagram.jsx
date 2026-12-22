@@ -1,9 +1,9 @@
 'use client';
 
-// Diagrammes d'accords (SVG) : guitare (cordes verticales, grave à gauche)
-// et piano (clavier de deux octaves).
+// Diagrammes d'accords (SVG) : guitare (cordes verticales, grave à gauche),
+// piano (clavier de deux octaves) et basse (manche à plat, Mi en bas).
 
-import { guitarShape, chordNotes } from '@/lib/chordShapes';
+import { guitarShape, chordNotes, bassShape } from '@/lib/chordShapes';
 
 // label : nom affiché (notation Do Ré Mi possible) ; name sert à trouver le doigté
 export default function ChordDiagram({ name, label = name }) {
@@ -113,6 +113,61 @@ export function PianoDiagram({ name, label = name, noteName = (n) => n }) {
             ) : (
                 <div className="flex h-[56px] items-center px-1 text-center text-[10px] leading-tight text-muted-foreground">
                     notes non disponibles
+                </div>
+            )}
+        </figure>
+    );
+}
+
+// ------------------------------------------------------------------ basse
+
+// Manche de basse à plat (Sol en haut, Mi en bas, comme une tablature), cases
+// 0 à 7 : note de basse en orange, quinte en cercle creux.
+export function BassDiagram({ name, label = name, noteName = (n) => n }) {
+    const info = bassShape(name);
+    const frets = 7;
+    const fw = 11; // largeur d'une case
+    const sy = 8; // écart entre cordes
+    const nut = 20; // x du sillet (à vide à gauche)
+    const top = 5;
+    const width = nut + frets * fw + 3;
+    const height = top + sy * 3 + 12;
+    const y = (string) => top + (3 - string) * sy;
+    const x = (fret) => (fret === 0 ? nut - 7 : nut + (fret - 0.5) * fw);
+    return (
+        <figure className="flex w-[108px] shrink-0 flex-col items-center gap-1">
+            <figcaption className="font-mono text-xs font-semibold text-signal">{label}</figcaption>
+            {info ? (
+                <>
+                    <svg width={width} height={height} viewBox={`0 0 ${width} ${height}`} role="img" aria-label={`Basse : ${noteName(info.note)}${info.fifth ? `, quinte ${noteName(info.fifth)}` : ''}`}>
+                        {['E', 'A', 'D', 'G'].map((s, i) => (
+                            <text key={`n${s}`} x={2} y={y(i) + 2.5} fontSize="6.5" fill="var(--muted-foreground)" fontFamily="var(--font-mono)">{noteName(s)}</text>
+                        ))}
+                        <rect x={nut - 1.5} y={top - 1} width={2.5} height={sy * 3 + 2} rx={1} fill="var(--cream)" opacity="0.85" />
+                        {Array.from({ length: frets }, (_, i) => (
+                            <line key={`f${i}`} x1={nut + (i + 1) * fw} x2={nut + (i + 1) * fw} y1={top} y2={top + sy * 3} stroke="rgba(236,231,222,0.22)" strokeWidth="1" />
+                        ))}
+                        {[0, 1, 2, 3].map((i) => (
+                            <line key={`s${i}`} x1={nut} x2={nut + frets * fw} y1={y(i)} y2={y(i)} stroke="rgba(236,231,222,0.4)" strokeWidth={1 + (3 - i) * 0.25} />
+                        ))}
+                        {/* repères de cases 3, 5, 7 */}
+                        {[3, 5, 7].map((f) => (
+                            <circle key={`m${f}`} cx={x(f)} cy={top + sy * 3 + 6} r={1.3} fill="rgba(236,231,222,0.3)" />
+                        ))}
+                        {info.dots.map((d) => (d.kind === 'root' ? (
+                            <circle key={`${d.string}-${d.fret}`} cx={x(d.fret)} cy={y(d.string)} r={3.4} fill="var(--signal)" />
+                        ) : (
+                            <circle key={`${d.string}-${d.fret}`} cx={x(d.fret)} cy={y(d.string)} r={3} fill="none" stroke="var(--signal)" strokeWidth="1.2" opacity="0.75" />
+                        )))}
+                    </svg>
+                    <span className="font-mono text-[10px] text-muted-foreground">
+                        <span className="text-signal">{noteName(info.note)}</span>
+                        {info.fifth ? ` · quinte ${noteName(info.fifth)}` : ' (basse)'}
+                    </span>
+                </>
+            ) : (
+                <div className="flex h-[56px] items-center px-1 text-center text-[10px] leading-tight text-muted-foreground">
+                    note non disponible
                 </div>
             )}
         </figure>
