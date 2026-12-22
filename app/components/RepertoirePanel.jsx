@@ -4,7 +4,7 @@
 // résumé (durée totale, morceaux prêts → de quoi monter un set), lancement
 // du mode scène sur la liste affichée.
 
-import { useMemo, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import {
     Guitar, Plus, Search, Play, Maximize2, Trash2, FileText, Music, X, ArrowDownAZ, ListMusic, Wand2, Loader2, BookOpen,
 } from 'lucide-react';
@@ -146,16 +146,20 @@ export default function RepertoirePanel({
     onSaveLyrics, // (song, { lyrics, duration_seconds? }) => Promise : remplissage des paroles manquantes
 }) {
     const [query, setQuery] = useState('');
-    const [filling, setFilling] = useState(null); // { done, total, found } pendant / après le remplissage
+    const [filling, setFilling] = useState(null); // { done, total, found, running, notFound } pendant / après le remplissage
+    const stopRef = useRef(false);
 
     // Paroles manquantes : on les cherche une par une (LRCLIB puis lyrics.ovh)
     const missing = songs.filter((s) => !s.lyrics?.trim() && s.artist?.trim());
     const fillLyrics = async () => {
         const todo = [...missing];
+        const notFound = [];
         let found = 0;
-        setFilling({ done: 0, total: todo.length, found: 0, running: true });
-        for (let i = 0; i < todo.length; i++) {
-            const s = todo[i];
+        let done = 0;
+        stopRef.current = false;
+        setFilling({ done: 0, total: todo.length, found: 0, running: true, notFound });
+        for (const s of todo) {
+            if (stopRef.current) break;
             try {
                 const res = await findLyrics({ title: s.title, artist: s.artist, duration: s.duration_seconds });
                 if (res?.lyrics) {
@@ -163,14 +167,19 @@ export default function RepertoirePanel({
                     if (!s.duration_seconds && res.duration) fields.duration_seconds = Math.round(res.duration);
                     await onSaveLyrics(s, fields);
                     found++;
+                } else {
+                    notFound.push(s);
                 }
             } catch (err) {
                 console.error('Paroles', s.title, err);
+                notFound.push(s);
             }
-            setFilling({ done: i + 1, total: todo.length, found, running: true });
+            done++;
+            setFilling({ done, total: todo.length, found, running: true, notFound: [...notFound] });
         }
-        setFilling({ done: todo.length, total: todo.length, found, running: false });
-        setTimeout(() => setFilling((f) => (f && !f.running ? null : f)), 5000);
+        setFilling({ done, total: todo.length, found, running: false, notFound: [...notFound], stopped: done < todo.length });
+        // tout trouvé : le bilan s'efface seul ; sinon la liste des introuvables reste
+        if (!notFound.length) setTimeout(() => setFilling((f) => (f && !f.running && !f.notFound.length ? null : f)), 5000);
     };
     const [filter, setFilter] = useState('all');
     const [sort, setSort] = useState('title');
@@ -232,12 +241,19 @@ export default function RepertoirePanel({
                                 <>
                                     <Loader2 className="h-3.5 w-3.5 animate-spin text-signal" />
                                     Paroles… {filling.done}/{filling.total}
+                                    <button
+                                        type="button"
+                                        onClick={() => { stopRef.current = true; }}
+                                        className="ml-1 rounded px-1 text-[11px] font-medium text-muted-foreground underline-offset-2 hover:text-cream hover:underline"
+                                    >
+                                        Arrêter
+                                    </button>
                                 </>
                             ) : (
                                 <>
                                     <FileText className="h-3.5 w-3.5 text-chart-3" />
                                     {filling.found} trouvée{filling.found > 1 ? 's' : ''}
-                                    {filling.total - filling.found > 0 ? ` · ${filling.total - filling.found} introuvable${filling.total - filling.found > 1 ? 's' : ''}` : ''}
+                                    {filling.notFound.length > 0 ? ` · ${filling.notFound.length} introuvable${filling.notFound.length > 1 ? 's' : ''}` : ''}
                                 </>
                             )}
                         </span>
@@ -279,6 +295,34 @@ export default function RepertoirePanel({
                     )}
                 </div>
             </div>
+
+            {/* Bilan : morceaux dont les paroles n'ont pas été trouvées, à ouvrir un par un */}
+            {filling && !filling.running && filling.notFound.length > 0 && (
+                <div className="mb-3 flex items-start gap-2 rounded-lg border border-white/10 bg-white/[0.03] px-3 py-2 text-xs text-muted-foreground animate-in fade-in slide-in-from-top-1 duration-200" role="status">
+                    <FileText className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+                    <div className="min-w-0 flex-1">
+                        <p>
+                            Paroles introuvables pour {filling.notFound.length} morceau{filling.notFound.length > 1 ? 'x' : ''}
+                            {filling.stopped ? ' (recherche arrêtée)' : ''}. Ouvre la fiche pour chercher une autre version ou coller les paroles :
+                        </p>
+                        <div className="mt-1.5 flex flex-wrap gap-1.5">
+                            {filling.notFound.map((s) => (
+                                <button
+                                    key={s.id}
+                                    type="button"
+                                    onClick={() => onOpen(songs.find((x) => x.id === s.id) || s)}
+                                    className="max-w-full truncate rounded-md border border-white/10 bg-white/[0.04] px-2 py-0.5 text-cream transition-colors hover:border-signal/40 hover:bg-signal/10"
+                                >
+                                    {s.title}
+                                </button>
+                            ))}
+                        </div>
+                    </div>
+                    <button type="button" onClick={() => setFilling(null)} className="flex h-5 w-5 shrink-0 items-center justify-center rounded hover:text-cream" aria-label="Fermer le bilan des paroles">
+                        <X className="h-3.5 w-3.5" />
+                    </button>
+                </div>
+            )}
 
             {/* Outils */}
             {songs.length > 2 && (
