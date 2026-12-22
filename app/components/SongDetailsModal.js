@@ -7,7 +7,7 @@
 //   - Infos & notes : titre, durée, tonalité, BPM (tap tempo), capo, notes
 // + statut du groupe et accès au mode scène.
 
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import {
     Trash2, Pencil, ExternalLink, Music, Maximize2, Play, Download, Loader2,
     Guitar, FileText, Info, Headphones, Check, AlertCircle, Clock, Gauge, KeyRound, StickyNote, RefreshCw, ListMusic,
@@ -23,7 +23,7 @@ import StatusPill from '@/app/components/StatusPill';
 import { usePlayer } from '@/app/contexts/PlayerContext';
 import { youtubeId } from '@/lib/youtube';
 import { findLyrics, formatDuration, parseDuration } from '@/lib/music';
-import { isChord, parseSheet, transposeKey } from '@/lib/chords';
+import { isChord, parseSheet, transposeKey, guessKey } from '@/lib/chords';
 import { updateSong, deleteSong, useCover } from '@/lib/repertoire';
 import { cn } from '@/lib/utils';
 
@@ -89,6 +89,9 @@ export default function SongDetailsModal({
     const cover = useCover(song, { persist: canModify });
 
     useEffect(() => { setSong(initialSong); }, [initialSong]);
+
+    // Tonalité déduite de la grille, proposée quand aucune n'est saisie
+    const guessedKey = useMemo(() => (song.song_key ? null : guessKey(song.lyrics || '')), [song.song_key, song.lyrics]);
 
     const apply = async (fields) => {
         const optimistic = { ...song, ...fields };
@@ -274,6 +277,22 @@ export default function SongDetailsModal({
                                         <KeyRound className="h-3 w-3" />
                                         {transpose ? `${transposeKey(song.song_key, transpose)} (orig. ${song.song_key})` : song.song_key}
                                     </span>
+                                ) : guessedKey ? (
+                                    canModify ? (
+                                        <button
+                                            type="button"
+                                            onClick={() => apply({ song_key: guessedKey.key })}
+                                            className={cn(metaChip, 'border-dashed transition-colors hover:border-signal/50 hover:text-cream')}
+                                            title="Déduite des accords de la grille : cliquer pour l'enregistrer comme tonalité"
+                                        >
+                                            <KeyRound className="h-3 w-3" />
+                                            {guessedKey.key} ?
+                                        </button>
+                                    ) : (
+                                        <span className={cn(metaChip, 'border-dashed')} title="Tonalité déduite des accords">
+                                            <KeyRound className="h-3 w-3" />~{guessedKey.key}
+                                        </span>
+                                    )
                                 ) : null}
                                 {song.bpm ? <span className={metaChip} title="Tempo"><Gauge className="h-3 w-3" />{song.bpm} BPM</span> : null}
                                 {song.capo ? <span className={cn(metaChip, 'text-signal')}>Capo {song.capo}</span> : null}

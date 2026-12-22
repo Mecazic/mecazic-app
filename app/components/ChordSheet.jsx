@@ -17,7 +17,7 @@ import { Minus, Plus, RotateCcw, Play, Pause, Save, Check, Loader2, Grid3x3, Pri
 import PrintPortal from '@/app/components/PrintPortal';
 import ChordDiagram from '@/app/components/ChordDiagram';
 import { cn } from '@/lib/utils';
-import { parseSheet, transposeChord, preferFlats, wordsOf, isChord } from '@/lib/chords';
+import { parseSheet, transposeChord, preferFlats, wordsOf, isChord, guessKey } from '@/lib/chords';
 import { useLocalState } from '@/lib/repertoire';
 import { useMetronome } from '@/lib/metronome';
 
@@ -67,6 +67,7 @@ export default function ChordSheet({
     className,
 }) {
     const sheet = useMemo(() => parseSheet(source), [source]);
+    const guessed = useMemo(() => guessKey(sheet)?.key || '', [sheet]);
 
     // métronome : tempo du morceau (100 par défaut), ajustable pour travailler plus lentement
     const [tempo, setTempo] = useState(bpm || 100);
@@ -88,9 +89,10 @@ export default function ChordSheet({
     const rate = RATES[rateIdx];
     const showChords = sheet.hasChords && !lyricsOnly;
 
-    // Tonalité de référence : celle saisie, sinon {key:} du ChordPro, sinon le 1er accord.
+    // Tonalité de référence : celle saisie, sinon {key:} du ChordPro, sinon celle
+    // déduite des accords (guessKey), sinon le 1er accord.
     const declaredKey = songKey && isChord(songKey) ? songKey : (sheet.meta.key && isChord(sheet.meta.key) ? sheet.meta.key : '');
-    const refKey = declaredKey || sheet.chords[0] || '';
+    const refKey = declaredKey || guessed || sheet.chords[0] || '';
     const useFlats = preferFlats({ key: refKey, steps, chords: sheet.chords });
     const tx = (c) => (steps ? transposeChord(c, steps, useFlats) : c);
     const capoValue = Number(capo || sheet.meta.capo || 0);
@@ -192,7 +194,7 @@ export default function ChordSheet({
                     </IconBtn>
                     <span
                         className="min-w-[64px] px-1 text-center font-mono text-xs font-semibold text-cream"
-                        title={declaredKey ? 'Tonalité' : refKey ? 'Tonalité devinée d\'après le premier accord' : 'Transposition'}
+                        title={declaredKey ? 'Tonalité' : guessed ? 'Tonalité déduite des accords' : refKey ? 'Tonalité devinée d\'après le premier accord' : 'Transposition'}
                     >
                         {keyLabel}
                         {refKey && steps !== 0 && (
