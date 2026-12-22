@@ -1,8 +1,9 @@
 'use client';
 
-// Diagramme d'accord guitare (SVG) : cordes verticales, grave à gauche.
+// Diagrammes d'accords (SVG) : guitare (cordes verticales, grave à gauche)
+// et piano (clavier de deux octaves).
 
-import { guitarShape } from '@/lib/chordShapes';
+import { guitarShape, chordNotes } from '@/lib/chordShapes';
 
 export default function ChordDiagram({ name }) {
     const shape = guitarShape(name);
@@ -60,6 +61,57 @@ export default function ChordDiagram({ name }) {
             ) : (
                 <div className="flex h-[87px] items-center px-1 text-center text-[10px] leading-tight text-muted-foreground">
                     doigté non disponible
+                </div>
+            )}
+        </figure>
+    );
+}
+
+// ------------------------------------------------------------------ piano
+
+const WHITE_IDX = { 0: 0, 2: 1, 4: 2, 5: 3, 7: 4, 9: 5, 11: 6 };
+const BLACK_LEFT = { 1: 0, 3: 1, 6: 3, 8: 4, 10: 5 }; // touche blanche à gauche de la noire
+const BASS = '#22D3EE';
+
+// Clavier de 2 octaves : notes de l'accord en orange, basse d'un accord « slash » en cyan.
+export function PianoDiagram({ name }) {
+    const info = chordNotes(name);
+    const w = 7;
+    const h = 40;
+    const bw = 4.6;
+    const bh = 25;
+    const width = w * 14;
+    const on = new Set(info?.keys || []);
+    const fillFor = (pos, base) => (info?.bass === pos ? BASS : on.has(pos) ? 'var(--signal)' : base);
+    const whites = [];
+    const blacks = [];
+    for (let pos = 0; pos < 24; pos++) {
+        const oct = Math.floor(pos / 12);
+        const pc = pos % 12;
+        if (pc in WHITE_IDX) {
+            whites.push(<rect key={pos} x={(oct * 7 + WHITE_IDX[pc]) * w + 0.5} y={0.5} width={w - 1} height={h} rx={1.5} fill={fillFor(pos, 'rgba(236,231,222,0.9)')} stroke="rgba(0,0,0,0.55)" strokeWidth="1" />);
+        } else {
+            blacks.push(<rect key={pos} x={(oct * 7 + BLACK_LEFT[pc] + 1) * w - bw / 2} y={0.5} width={bw} height={bh} rx={1} fill={fillFor(pos, '#18181c')} stroke="rgba(0,0,0,0.7)" strokeWidth="0.8" />);
+        }
+    }
+    return (
+        <figure className="flex w-[108px] shrink-0 flex-col items-center gap-1">
+            <figcaption className="font-mono text-xs font-semibold text-signal">{name}</figcaption>
+            {info ? (
+                <>
+                    <svg width={width + 1} height={h + 1} viewBox={`0 0 ${width + 1} ${h + 1}`} role="img" aria-label={`Notes de ${name} : ${info.names.join(', ')}`}>
+                        {whites}
+                        {blacks}
+                    </svg>
+                    <span className="font-mono text-[10px] text-muted-foreground">
+                        {info.names.map((n, i) => (
+                            <span key={i} style={info.bass !== null && i === 0 ? { color: BASS } : undefined}>{i ? ' ' : ''}{n}</span>
+                        ))}
+                    </span>
+                </>
+            ) : (
+                <div className="flex h-[56px] items-center px-1 text-center text-[10px] leading-tight text-muted-foreground">
+                    notes non disponibles
                 </div>
             )}
         </figure>

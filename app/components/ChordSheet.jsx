@@ -18,7 +18,7 @@ import { usePlayerOptional } from '@/app/contexts/PlayerContext';
 import { findSyncedLyrics } from '@/lib/music';
 import { alignLyrics, usableAlignment, indexAt } from '@/lib/lyricsync';
 import PrintPortal from '@/app/components/PrintPortal';
-import ChordDiagram from '@/app/components/ChordDiagram';
+import ChordDiagram, { PianoDiagram } from '@/app/components/ChordDiagram';
 import { cn } from '@/lib/utils';
 import { parseSheet, transposeChord, preferFlats, wordsOf, isChord, guessKey, capoSuggestion } from '@/lib/chords';
 import { useLocalState } from '@/lib/repertoire';
@@ -99,6 +99,7 @@ export default function ChordSheet({
     const [sizeIdx, setSizeIdx] = useLocalState(stage ? 'stage:size' : 'sheet:size', stage ? 4 : 1);
     const [lyricsOnly, setLyricsOnly] = useLocalState('sheet:lyricsOnly', false);
     const [showDiagrams, setShowDiagrams] = useLocalState('sheet:diagrams', false);
+    const [instrument, setInstrument] = useLocalState('sheet:instrument', 'guitar'); // guitar | piano
     const [scrolling, setScrolling] = useState(false);
     const [rateIdx, setRateIdx] = useState(2);
     const [savingKey, setSavingKey] = useState('idle'); // idle | saving | saved
@@ -156,6 +157,10 @@ export default function ChordSheet({
     const keyFlats = preferFlats({ key: refKey, steps, chords: sheet.chords });
     const useFlats = preferFlats({ key: refKey, steps: shapeSteps, chords: sheet.chords });
     const tx = (c) => (shapeSteps ? transposeChord(c, shapeSteps, useFlats) : c);
+    // Accords qui sonnent (piano, basse) : pas de capo, seulement la transposition
+    const soundSteps = steps + capoValue;
+    const soundFlats = preferFlats({ key: refKey, steps: soundSteps, chords: sheet.chords });
+    const sounding = (c) => (soundSteps ? transposeChord(c, soundSteps, soundFlats) : c);
     const capoTip = useMemo(
         () => (showChords ? capoSuggestion(sheet.chords, { capo: capoValue, steps }) : null),
         [showChords, sheet, capoValue, steps]
@@ -639,11 +644,30 @@ export default function ChordSheet({
                                 'ml-1 flex h-6 items-center gap-1 rounded-md px-2 text-[11px] font-semibold transition-colors',
                                 showDiagrams ? 'bg-signal/15 text-signal' : 'text-muted-foreground hover:bg-white/[0.06] hover:text-cream'
                             )}
-                            title="Doigtés guitare des accords du morceau"
+                            title="Doigtés des accords du morceau (guitare ou piano)"
                         >
                             <Grid3x3 className="h-3 w-3" />
                             Diagrammes
                         </button>
+                        {showDiagrams && (
+                            <div className="flex h-6 items-center rounded-md border border-white/10 p-0.5 animate-in fade-in duration-200" role="radiogroup" aria-label="Instrument des diagrammes">
+                                {[['guitar', 'Guitare'], ['piano', 'Piano']].map(([v, label]) => (
+                                    <button
+                                        key={v}
+                                        type="button"
+                                        role="radio"
+                                        aria-checked={instrument === v}
+                                        onClick={() => setInstrument(v)}
+                                        className={cn(
+                                            'h-full rounded px-1.5 text-[11px] font-semibold transition-colors',
+                                            instrument === v ? 'bg-white/[0.1] text-cream' : 'text-muted-foreground hover:text-cream'
+                                        )}
+                                    >
+                                        {label}
+                                    </button>
+                                ))}
+                            </div>
+                        )}
                     </>
                 </div>
             </div>
@@ -658,7 +682,9 @@ export default function ChordSheet({
                 {/* diagrammes dans la zone qui défile : jamais de débordement */}
                 {showChords && showDiagrams && sheet.chords.length > 0 && (
                     <div className="mb-4 flex gap-2 overflow-x-auto border-b border-white/10 pb-3 animate-in fade-in slide-in-from-top-1 duration-200">
-                        {sheet.chords.slice(0, 24).map((c) => <ChordDiagram key={c} name={tx(c)} />)}
+                        {sheet.chords.slice(0, 24).map((c) => (instrument === 'piano'
+                            ? <PianoDiagram key={c} name={sounding(c)} />
+                            : <ChordDiagram key={c} name={tx(c)} />))}
                     </div>
                 )}
                 {grid}
