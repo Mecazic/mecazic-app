@@ -7,6 +7,7 @@ import { useAuth } from '@/app/contexts/AuthContext';
 import { Search, Mic2, Music, LogOut } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import Avatar from './Avatar';
+import { BorderBeam } from 'border-beam';
 import {
     DropdownMenu, DropdownMenuTrigger, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator,
 } from '@/app/components/ui/dropdown-menu';
@@ -128,7 +129,16 @@ export default function Topbar() {
                 // d'atteindre les résultats au clavier (Tab) comme à la souris.
                 onBlur={(e) => { if (!e.currentTarget.contains(e.relatedTarget)) setOpen(false); }}
             >
-                <Search className="pointer-events-none absolute left-3 top-1/2 z-10 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+                <Search className="pointer-events-none absolute left-3.5 top-1/2 z-10 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+                {/* Le wrapper BorderBeam pose overflow:hidden : le verre (ombre
+                    portée) et l'état focus vivent donc sur LUI, pas sur l'input,
+                    sinon ils seraient clipés. */}
+                <BorderBeam
+                    size="md"
+                    colorVariant="sunset"
+                    borderRadius={9999}
+                    className="glass-float rounded-full transition-[border-color,box-shadow] focus-within:border-signal/60 focus-within:ring-2 focus-within:ring-signal/30"
+                >
                     <input
                         ref={inputRef}
                         type="text"
@@ -143,8 +153,9 @@ export default function Topbar() {
                         onChange={(e) => { setQuery(e.target.value); setOpen(true); }}
                         onFocus={() => setOpen(true)}
                         onKeyDown={onKeyDown}
-                        className="surface-control h-10 w-full truncate rounded-lg pl-9 pr-4 text-base text-cream outline-none transition-[border-color,box-shadow] duration-150 placeholder:text-muted-foreground focus-visible:border-signal/60 focus-visible:ring-[3px] focus-visible:ring-signal/20 md:pr-16 md:text-sm"
+                        className="w-full rounded-full bg-transparent py-2.5 pl-10 pr-4 truncate text-base text-cream outline-none placeholder:text-muted-foreground md:pr-16 md:text-sm"
                     />
+                </BorderBeam>
                 {!query && (
                     <kbd className="pointer-events-none absolute right-3.5 top-1/2 hidden -translate-y-1/2 rounded border border-white/15 px-1.5 font-mono text-[10px] text-muted-foreground md:block" aria-hidden="true">
                         Ctrl K

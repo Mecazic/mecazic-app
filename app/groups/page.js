@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef, useCallback } from 'react';
 import { useRouter } from 'next/navigation';
 import { supabase } from '@/lib/supabase';
 import { useAuth } from '@/app/contexts/AuthContext';
@@ -54,6 +54,44 @@ function GroupsView() {
     const [creatingGroup, setCreatingGroup] = useState(false);
     const [createError, setCreateError] = useState('');
     const [createSuccess, setCreateSuccess] = useState('');
+
+    // Halo « spotlight » des cartes de groupe : le fond de couleur suit un peu le
+    // curseur. On écrit --mx/--my directement sur la carte survolée (aucun re-render
+    // React), throttlé en rAF ; l'amortissement spatial (0.42) fait que le halo se
+    // déplace moins que la souris, le lissage temporel vient de la transition CSS.
+    const rafRef = useRef(0);
+
+    const handleHaloMove = useCallback((e) => {
+        if (rafRef.current) return; // au plus une frame en vol
+        if (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return;
+        const card = e.currentTarget; // la carte survolée (suivi par carte garanti)
+        const halo = card.querySelector('[data-halo]'); // on pose la var SUR le span (set+transition+usage sur le même noeud)
+        if (!halo) return;
+        const rect = card.getBoundingClientRect();
+        const px = ((e.clientX - rect.left) / rect.width) * 100;
+        const py = ((e.clientY - rect.top) / rect.height) * 100;
+        const DAMP = 0.42; // « un peu » : le halo ne parcourt que 42 % de l'écart au centre
+        const mx = 50 + (Math.max(0, Math.min(100, px)) - 50) * DAMP;
+        const my = 50 + (Math.max(0, Math.min(100, py)) - 50) * DAMP;
+        rafRef.current = requestAnimationFrame(() => {
+            rafRef.current = 0;
+            halo.style.setProperty('--mx', mx.toFixed(2) + '%');
+            halo.style.setProperty('--my', my.toFixed(2) + '%');
+        });
+    }, []);
+
+    const handleHaloLeave = useCallback((e) => {
+        if (rafRef.current) {
+            cancelAnimationFrame(rafRef.current);
+            rafRef.current = 0;
+        }
+        const halo = e.currentTarget.querySelector('[data-halo]');
+        if (halo) {
+            // retour au centre : la transition sur --mx/--my recentre en douceur
+            halo.style.setProperty('--mx', '50%');
+            halo.style.setProperty('--my', '50%');
+        }
+    }, []);
 
     useEffect(() => {
         if (user) {
@@ -386,8 +424,20 @@ function GroupsView() {
                         return (
                             <div
                                 key={group.id}
-                                className="group surface relative flex flex-col rounded-xl p-5 transition-colors duration-150 hover:border-white/20"
+                                onMouseMove={handleHaloMove}
+                                onMouseLeave={handleHaloLeave}
+                                className="group surface relative flex flex-col overflow-hidden rounded-xl p-5 transition-[translate] duration-200 hover:-translate-y-0.5 focus-within:-translate-y-0.5 motion-reduce:transition-none"
                             >
+                                {/* Halo de la couleur du groupe : son centre suit un peu le curseur
+                                    via --mx/--my posées sur ce span (défaut 50%/50% via @property →
+                                    centré au repos, tactile & SSR OK ; fallback 50% si @property absent). */}
+                                <span
+                                    data-halo
+                                    aria-hidden="true"
+                                    className="halo-spot pointer-events-none absolute inset-0 opacity-60 transition-opacity duration-300 group-hover:opacity-100"
+                                    style={{ background: `radial-gradient(120% 90% at var(--mx, 50%) var(--my, 50%), ${group.color}3d, ${group.color}12 46%, transparent 75%)` }}
+                                />
+
                                 <div className="flex items-center gap-3">
                                     <div
                                         className="flex h-11 w-11 shrink-0 items-center justify-center overflow-hidden rounded-lg"
