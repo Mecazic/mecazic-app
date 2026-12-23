@@ -22,7 +22,7 @@ import SheetBody from '@/app/components/SheetBody';
 import ChordDiagram, { PianoDiagram, BassDiagram, DiagramStrip } from '@/app/components/ChordDiagram';
 import { cn } from '@/lib/utils';
 import { smoothScroll } from '@/lib/motion';
-import { parseSheet, transposeChord, preferFlats, capoSuggestion, simplifyChord, latinChord, sheetText, soundingKey } from '@/lib/chords';
+import { parseSheet, transposeChord, preferFlats, spelling, capoSuggestion, simplifyChord, latinChord, sheetText, soundingKey } from '@/lib/chords';
 import { useLocalState } from '@/lib/repertoire';
 import { useMetronome } from '@/lib/metronome';
 
@@ -195,7 +195,7 @@ export default function ChordSheet({
     const refKey = keyInfo.key;
     const shapeKey = keyInfo.shape;
     const keyFlats = preferFlats({ key: refKey, steps, chords: sheet.chords });
-    const useFlats = preferFlats({ key: shapeKey, steps: shapeSteps, chords: sheet.chords });
+    const useFlats = spelling({ key: shapeKey, steps: shapeSteps, chords: sheet.chords });
     // Accords simplifiés : seulement s'ils changent quelque chose (Am7, G/B, Cadd9…)
     const canSimplify = useMemo(() => sheet.chords.some((c) => simplifyChord(c) !== c), [sheet]);
     const simpleOn = simple && canSimplify && showChords;
@@ -203,7 +203,7 @@ export default function ChordSheet({
     const tx = (c) => plain(shapeSteps ? transposeChord(c, shapeSteps, useFlats) : c);
     // Accords qui sonnent (piano, basse) : pas de capo, seulement la transposition
     const soundSteps = steps + capoValue;
-    const soundFlats = preferFlats({ key: shapeKey, steps: soundSteps, chords: sheet.chords });
+    const soundFlats = spelling({ key: shapeKey, steps: soundSteps, chords: sheet.chords });
     const sounding = (c) => plain(soundSteps ? transposeChord(c, soundSteps, soundFlats) : c);
     // Notation à l'écran (Do Ré Mi ou C D E) : seulement l'affichage, le calcul reste en C D E
     const latinOn = latinPref ?? sheet.latin;
@@ -232,8 +232,8 @@ export default function ChordSheet({
     const shownChords = [...new Set(sheet.chords.slice(0, 24).map(tx))];
     const soundChords = [...new Set(sheet.chords.slice(0, 24).map(sounding))];
     const capoTip = useMemo(
-        () => (showChords ? capoSuggestion(sheet.chords, { capo: capoValue, steps }) : null),
-        [showChords, sheet, capoValue, steps]
+        () => (showChords ? capoSuggestion(sheet.chords, { capo: capoValue, steps, key: shapeKey }) : null),
+        [showChords, sheet, capoValue, steps, shapeKey]
     );
 
     // ---- défilement auto (rAF, position flottante → mouvement fluide)
