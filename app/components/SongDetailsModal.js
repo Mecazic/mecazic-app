@@ -10,7 +10,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
     Trash2, Pencil, ExternalLink, Music, Maximize2, Play, Download, Loader2,
-    Guitar, FileText, Info, Headphones, Check, AlertCircle, Clock, Gauge, KeyRound, StickyNote, RefreshCw, ListMusic, Link2,
+    Guitar, FileText, Info, Headphones, Check, AlertCircle, Clock, Gauge, KeyRound, StickyNote, RefreshCw, ListMusic, Link2, ClipboardPaste,
 } from 'lucide-react';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/app/components/ui/dialog';
 import { Button } from '@/app/components/ui/button';
@@ -26,6 +26,7 @@ import { youtubeId } from '@/lib/youtube';
 import { findLyrics, formatDuration, parseDuration } from '@/lib/music';
 import { chordName, parseSheet, transposeKey, soundingKey } from '@/lib/chords';
 import { updateSong, deleteSong, useCover, useKeyName } from '@/lib/repertoire';
+import { chordsPage, readPasted } from '@/lib/chordsource';
 import { cn } from '@/lib/utils';
 
 const TABS = [
@@ -141,6 +142,28 @@ export default function SongDetailsModal({
         const ok = await apply({ lyrics: draft });
         setSavingLyrics(false);
         if (ok) setEditing(false);
+    };
+
+    // Grille copiée sur Ultimate Guitar (ou ailleurs) → convertie et ouverte dans
+    // l'éditeur. Rien n'est enregistré avant « Enregistrer ».
+    const [pasteMsg, setPasteMsg] = useState('');
+    const pasteSheet = async () => {
+        setFetchMsg('');
+        let text = null;
+        try { text = await navigator.clipboard.readText(); } catch { /* accès refusé */ }
+        const found = text == null ? null : readPasted(text);
+        if (found?.link) {
+            const ok = await apply({ chords_link: found.link });
+            if (ok) await notice({ title: 'Page gardée pour ce morceau', description: 'Le lien Ultimate Guitar ouvrira directement cette page. Pour la grille, copie son texte puis clique à nouveau sur « Coller une grille ».' });
+            return;
+        }
+        setDraft(found?.sheet || song.lyrics || '');
+        setPasteMsg(found
+            ? 'Grille collée et mise en forme. Vérifie l\'aperçu, puis enregistre.'
+            : text == null
+                ? 'Le navigateur bloque l\'accès au presse-papiers : colle la grille ici avec Ctrl+V.'
+                : 'Pas d\'accords dans ce que tu as copié. Sur la page, sélectionne la grille (accords et paroles), copie-la, puis colle-la ici.');
+        setEditing(true);
     };
 
     const autoFetch = async () => {
@@ -430,6 +453,7 @@ export default function SongDetailsModal({
                             />
                         ) : editing ? (
                             <div className="flex flex-col gap-3">
+                                {pasteMsg && <p role="status" className="rounded-lg border border-signal/30 bg-signal/[0.08] px-3 py-2 text-xs text-cream animate-in fade-in duration-200">{pasteMsg}</p>}
                                 <ChordEditor
                                     value={draft}
                                     onChange={setDraft}
@@ -466,21 +490,25 @@ export default function SongDetailsModal({
                                 /></div> : <div className="min-h-0 flex-1" aria-busy="true" />}
                                 {canModify && (
                                     <div className="flex shrink-0 flex-wrap items-center gap-2">
-                                        <Button variant="outline" size="sm" onClick={() => { setDraft(song.lyrics || ''); setEditing(true); }}>
+                                        <Button variant="outline" size="sm" onClick={() => { setPasteMsg(''); setDraft(song.lyrics || ''); setEditing(true); }}>
                                             <Pencil className="h-3.5 w-3.5" />
                                             Modifier la grille
+                                        </Button>
+                                        <Button variant="ghost" size="sm" onClick={pasteSheet} title="Copie une grille (accords et paroles) sur Ultimate Guitar, puis clique ici">
+                                            <ClipboardPaste className="h-3.5 w-3.5" />
+                                            Coller une grille
                                         </Button>
                                         <Button variant="ghost" size="sm" onClick={() => setVersions(true)} title="Pas les bonnes paroles ? Choisir une autre version">
                                             <RefreshCw className="h-3.5 w-3.5" />
                                             Autres paroles
                                         </Button>
                                         <a
-                                            href={`https://www.ultimate-guitar.com/search.php?search_type=title&value=${q}`}
+                                            href={chordsPage(song)}
                                             target="_blank"
                                             rel="noopener noreferrer"
                                             className="inline-flex items-center gap-1 text-xs text-muted-foreground transition-colors hover:text-cream"
                                         >
-                                            Trouver les accords sur Ultimate Guitar <ExternalLink className="h-3 w-3" />
+                                            Ouvrir la grille sur Ultimate Guitar <ExternalLink className="h-3 w-3" />
                                         </a>
                                     </div>
                                 )}
@@ -506,20 +534,20 @@ export default function SongDetailsModal({
                                         Choisir une version
                                     </Button>
                                     {canModify && (
-                                        <Button variant="outline" onClick={() => { setDraft(''); setEditing(true); }}>
-                                            <Pencil className="h-4 w-4" />
+                                        <Button variant="outline" onClick={pasteSheet}>
+                                            <ClipboardPaste className="h-4 w-4" />
                                             Coller une grille
                                         </Button>
                                     )}
                                 </div>
                                 {fetchMsg && <p className="text-xs text-muted-foreground" aria-live="polite">{fetchMsg}</p>}
                                 <a
-                                    href={`https://www.ultimate-guitar.com/search.php?search_type=title&value=${q}`}
+                                    href={chordsPage(song)}
                                     target="_blank"
                                     rel="noopener noreferrer"
                                     className="inline-flex items-center gap-1 text-xs text-muted-foreground transition-colors hover:text-cream"
                                 >
-                                    Chercher la grille sur Ultimate Guitar <ExternalLink className="h-3 w-3" />
+                                    Ouvrir la grille sur Ultimate Guitar <ExternalLink className="h-3 w-3" />
                                 </a>
                             </div>
                         )
@@ -593,7 +621,7 @@ export default function SongDetailsModal({
                                     <span className="flex items-center gap-2.5"><Guitar className="h-4 w-4 text-signal" /><span><span className="block font-semibold text-cream">Songsterr</span><span className="text-xs text-muted-foreground">Tablatures guitare, basse, batterie</span></span></span>
                                     <ExternalLink className="h-3.5 w-3.5 text-muted-foreground" />
                                 </a>
-                                <a className={linkBtn} href={`https://www.ultimate-guitar.com/search.php?search_type=title&value=${q}`} target="_blank" rel="noopener noreferrer">
+                                <a className={linkBtn} href={chordsPage(song)} target="_blank" rel="noopener noreferrer">
                                     <span className="flex items-center gap-2.5"><FileText className="h-4 w-4 text-signal" /><span><span className="block font-semibold text-cream">Ultimate Guitar</span><span className="text-xs text-muted-foreground">Grilles d&apos;accords (à coller dans la fiche)</span></span></span>
                                     <ExternalLink className="h-3.5 w-3.5 text-muted-foreground" />
                                 </a>
