@@ -569,9 +569,11 @@ function GroupView() {
                                                                     ? `${list.length} morceau${list.length > 1 ? 'x' : ''} · ${formatDuration(music)}`
                                                                     : 'Setlist à faire'}
                                                             </span>
+                                                            {/* espace hors du bloc insécable : il peut passer à la ligne */}
+                                                            {r.matched > 0 && ' '}
                                                             {r.matched > 0 && (
                                                                 <span className="whitespace-nowrap font-medium" style={{ color: statusOf(todo ? 'learning' : 'ready').color }}>
-                                                                    {' · '}{todo ? `${todo} à travailler` : 'prêt'}
+                                                                    · {todo ? `${todo} à travailler` : 'prêt'}
                                                                 </span>
                                                             )}
                                                         </span>

@@ -452,10 +452,10 @@ export default function RepertoirePanel({
                     </label>
                     </div>
 
-                    {/* sur téléphone, la rangée défile au lieu de casser les mots */}
-                    <div className="-mx-5 flex items-center gap-2 overflow-x-auto px-5 [scrollbar-width:none] empty:hidden">
+                    {/* sur téléphone, les statuts prennent toute la largeur et le reste passe dessous */}
+                    <div className="flex flex-wrap items-center gap-2 empty:hidden">
                     {v2 && (
-                        <div className="surface-control relative flex h-9 shrink-0 items-center rounded-lg p-[3px]" ref={slideRef} role="group" aria-label="Filtrer par statut">
+                        <div className="surface-control relative flex h-9 items-center rounded-lg p-[3px] max-sm:w-full" ref={slideRef} role="group" aria-label="Filtrer par statut">
                             <span className="pointer-events-none absolute inset-y-[3px] left-0 rounded-md bg-white/[0.12] transition-[transform,width] duration-200 ease-out motion-reduce:transition-none" style={slideStyle} aria-hidden="true" />
                             {[{ value: 'all', short: 'Tous', color: null }, ...STATUSES].map((s) => (
                                 <button
@@ -465,13 +465,13 @@ export default function RepertoirePanel({
                                     aria-pressed={filter === s.value}
                                     data-current={filter === s.value}
                                     className={cn(
-                                        'relative flex h-full items-center gap-1 whitespace-nowrap rounded-md px-1.5 text-xs sm:gap-1.5 sm:px-2.5 font-medium transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/60',
+                                        'relative flex h-full items-center justify-center gap-1 whitespace-nowrap rounded-md px-1 text-[11px] max-sm:flex-auto sm:gap-1.5 sm:px-2.5 sm:text-xs font-medium transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/60',
                                         filter === s.value ? 'text-cream' : 'text-muted-foreground hover:text-cream'
                                     )}
                                 >
                                     {s.color && <span className="h-1.5 w-1.5 rounded-full" style={{ backgroundColor: s.color }} />}
                                     {s.short}
-                                    <span className="font-mono text-[10px] text-muted-foreground">{counts[s.value]}</span>
+                                    <span className="font-mono text-[10px] text-muted-foreground max-[374px]:hidden">{counts[s.value]}</span>
                                 </button>
                             ))}
                         </div>
