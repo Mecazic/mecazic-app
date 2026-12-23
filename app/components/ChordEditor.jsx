@@ -183,7 +183,7 @@ export default function ChordEditor({ value, onChange, onFetchLyrics, songKey, c
     return (
         <div className="flex flex-col gap-3">
             <div className="flex flex-wrap items-center gap-1.5">
-                <span className="mr-1 text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">Insérer</span>
+                <span className="mr-1 text-xs font-medium text-muted-foreground">Insérer</span>
                 {SECTIONS.map((s) => (
                     <button key={s} type="button" className={chip} onClick={() => insertAtLineStart(`[${s}]`)}>
                         {s}
@@ -223,7 +223,7 @@ export default function ChordEditor({ value, onChange, onFetchLyrics, songKey, c
 
             {/* Palette : mousedown annulé → le texte garde le focus et le curseur */}
             <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label="Insérer un accord au curseur">
-                <span className="mr-1 text-[10px] font-semibold uppercase tracking-wider text-muted-foreground" title="Clique dans les paroles, puis sur un accord : il est posé à cet endroit">
+                <span className="mr-1 text-xs font-medium text-muted-foreground" title="Clique dans les paroles, puis sur un accord : il est posé à cet endroit">
                     Accords
                 </span>
                 {palette.used.map((c) => (
@@ -284,7 +284,7 @@ export default function ChordEditor({ value, onChange, onFetchLyrics, songKey, c
                     aria-label="Paroles et accords"
                 />
                 {wide && <div className="flex min-h-0 flex-col gap-1.5">
-                    <span className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">Aperçu</span>
+                    <span className="text-xs font-medium text-muted-foreground">Aperçu</span>
                     <div className={cn('max-h-[440px] min-h-[300px] overflow-y-auto rounded-xl border border-white/10 bg-black/20 p-4 transition-opacity duration-150', previewSource !== value && 'opacity-80')}>
                         {previewSource.trim() ? (
                             <Preview source={previewSource} songKey={songKey} capo={capo} />

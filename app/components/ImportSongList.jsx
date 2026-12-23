@@ -142,7 +142,7 @@ export default function ImportSongList({ groupId, existingSongs = [], v2, onBack
         setPhase('done');
     };
 
-    const labelClass = 'font-medium text-[11px] uppercase tracking-wider text-muted-foreground';
+    const labelClass = 'text-xs font-medium text-muted-foreground';
 
     // ---- 1. Saisie de la liste
     if (phase === 'edit') {

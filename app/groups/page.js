@@ -1,13 +1,13 @@
 'use client';
 
-import { useState, useEffect, useRef, useCallback } from 'react';
+import { useState, useEffect } from 'react';
 import { useRouter } from 'next/navigation';
 import { supabase } from '@/lib/supabase';
 import { useAuth } from '@/app/contexts/AuthContext';
 import AppShell from '@/app/components/AppShell';
 import LoginPage from '@/app/login/LoginPage';
 import { cn } from '@/lib/utils';
-import { Users, Plus, X, AlertTriangle, CheckCircle2, Music, Trash2, Loader2 } from 'lucide-react';
+import { Users, Plus, X, AlertTriangle, CheckCircle2, Music, Trash2, Loader2, Check } from 'lucide-react';
 import { Input } from '@/app/components/ui/input';
 import { Button } from '@/app/components/ui/button';
 import { useConfirm } from '@/app/components/ui/confirm-dialog';
@@ -54,44 +54,6 @@ function GroupsView() {
     const [creatingGroup, setCreatingGroup] = useState(false);
     const [createError, setCreateError] = useState('');
     const [createSuccess, setCreateSuccess] = useState('');
-
-    // Halo « spotlight » des cartes de groupe : le fond de couleur suit un peu le
-    // curseur. On écrit --mx/--my directement sur la carte survolée (aucun re-render
-    // React), throttlé en rAF ; l'amortissement spatial (0.42) fait que le halo se
-    // déplace moins que la souris, le lissage temporel vient de la transition CSS.
-    const rafRef = useRef(0);
-
-    const handleHaloMove = useCallback((e) => {
-        if (rafRef.current) return; // au plus une frame en vol
-        if (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return;
-        const card = e.currentTarget; // la carte survolée (suivi par carte garanti)
-        const halo = card.querySelector('[data-halo]'); // on pose la var SUR le span (set+transition+usage sur le même noeud)
-        if (!halo) return;
-        const rect = card.getBoundingClientRect();
-        const px = ((e.clientX - rect.left) / rect.width) * 100;
-        const py = ((e.clientY - rect.top) / rect.height) * 100;
-        const DAMP = 0.42; // « un peu » : le halo ne parcourt que 42 % de l'écart au centre
-        const mx = 50 + (Math.max(0, Math.min(100, px)) - 50) * DAMP;
-        const my = 50 + (Math.max(0, Math.min(100, py)) - 50) * DAMP;
-        rafRef.current = requestAnimationFrame(() => {
-            rafRef.current = 0;
-            halo.style.setProperty('--mx', mx.toFixed(2) + '%');
-            halo.style.setProperty('--my', my.toFixed(2) + '%');
-        });
-    }, []);
-
-    const handleHaloLeave = useCallback((e) => {
-        if (rafRef.current) {
-            cancelAnimationFrame(rafRef.current);
-            rafRef.current = 0;
-        }
-        const halo = e.currentTarget.querySelector('[data-halo]');
-        if (halo) {
-            // retour au centre : la transition sur --mx/--my recentre en douceur
-            halo.style.setProperty('--mx', '50%');
-            halo.style.setProperty('--my', '50%');
-        }
-    }, []);
 
     useEffect(() => {
         if (user) {
@@ -278,12 +240,14 @@ function GroupsView() {
 
     if (!user) return <LoginPage />;
 
-    const labelClass = 'text-[11px] font-medium uppercase tracking-wider text-muted-foreground';
+    const labelClass = 'text-xs font-medium text-muted-foreground';
+
+    const isMine = (group) => Boolean(profile?.groups?.some((g) => g.id === group.id));
 
     return (
         <AppShell>
             <div className="mb-6 flex flex-wrap items-center justify-between gap-3">
-                <h1 className="flex items-center gap-2.5 font-caps text-2xl font-extrabold uppercase tracking-normal text-cream">
+                <h1 className="flex items-center gap-2.5 font-caps text-3xl uppercase tracking-normal text-cream">
                     <Users className="h-6 w-6 text-signal" />
                     Groupes de musique
                 </h1>
@@ -319,7 +283,7 @@ function GroupsView() {
 
             {/* Formulaire de création */}
             {showCreateGroup && (
-                <div className="glass mb-8 rounded-xl p-6">
+                <div className="surface mb-8 rounded-xl p-6">
                     <h3 className="mb-5 font-display text-lg font-bold tracking-normal text-cream">
                         Créer un nouveau groupe
                     </h3>
@@ -413,36 +377,25 @@ function GroupsView() {
                 </div>
             ) : (
                 <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-3">
-                    {groups.map((group) => {
+                    {/* mes groupes d'abord */}
+                    {[...groups].sort((a, b) => Number(isMine(b)) - Number(isMine(a))).map((group) => {
                         const members = groupMembers[group.id] || [];
                         const upcomingCount = (groupReservations[group.id] || []).length;
-                        const isMyGroup = profile?.groups?.some(g => g.id === group.id);
+                        const isMyGroup = isMine(group);
 
                         return (
                             <div
                                 key={group.id}
-                                onMouseMove={handleHaloMove}
-                                onMouseLeave={handleHaloLeave}
-                                className="group glass relative overflow-hidden rounded-xl p-5 transition-[translate,box-shadow] hover:-translate-y-0.5 hover:shadow-xl focus-within:-translate-y-0.5 focus-within:shadow-xl"
+                                className="group surface relative flex flex-col rounded-xl p-5 transition-colors duration-150 hover:border-white/20"
                             >
-                                {/* Halo de la couleur du groupe : son centre suit un peu le curseur
-                                    via --mx/--my posées sur ce span (défaut 50%/50% via @property →
-                                    centré au repos, tactile & SSR OK ; fallback 50% si @property absent). */}
-                                <span
-                                    data-halo
-                                    aria-hidden="true"
-                                    className="halo-spot pointer-events-none absolute inset-0 opacity-60 transition-opacity duration-300 group-hover:opacity-100"
-                                    style={{ background: `radial-gradient(120% 90% at var(--mx, 50%) var(--my, 50%), ${group.color}3d, ${group.color}12 46%, transparent 75%)` }}
-                                />
-
                                 <div className="flex items-center gap-3">
                                     <div
-                                        className="flex h-10 w-10 shrink-0 items-center justify-center overflow-hidden rounded-md"
+                                        className="flex h-11 w-11 shrink-0 items-center justify-center overflow-hidden rounded-lg"
                                         style={{ backgroundColor: group.color + '20', color: group.color }}
                                     >
                                         <SafeImg src={group.avatar_url} className="h-full w-full object-cover" fallback={<Music className="h-5 w-5" />} />
                                     </div>
-                                    <div className="min-w-0">
+                                    <div className="min-w-0 flex-1">
                                         <div className="flex items-center gap-2">
                                             {/* Lien étendu : le nom couvre toute la carte via ::after,
                                                 les boutons d'action repassent au-dessus (z-10). */}
@@ -455,10 +408,10 @@ function GroupsView() {
                                             </button>
                                             {isMyGroup && (
                                                 <span
-                                                    className="shrink-0 rounded-full px-2 py-0.5 text-[10px] font-semibold text-white"
-                                                    style={{ backgroundColor: group.color }}
+                                                    className="ml-auto flex shrink-0 items-center gap-1 text-xs text-muted-foreground"
                                                 >
-                                                    Mon groupe
+                                                    <Check className="h-3.5 w-3.5 text-chart-3" />
+                                                    Membre
                                                 </span>
                                             )}
                                         </div>
@@ -468,32 +421,24 @@ function GroupsView() {
                                     </div>
                                 </div>
 
-                                <div className="mt-4 flex gap-6 border-t border-border pt-4">
-                                    <div className="flex flex-col">
-                                        <span className="font-mono text-lg font-bold text-cream">{members.length}</span>
-                                        <span className="text-[10px] font-medium uppercase tracking-wider text-muted-foreground">{members.length > 1 ? 'Membres' : 'Membre'}</span>
-                                    </div>
-                                    <div className="flex flex-col">
-                                        <span className="font-mono text-lg font-bold text-cream">{upcomingCount}</span>
-                                        <span className="text-[10px] font-medium uppercase tracking-wider text-muted-foreground">Résa à venir</span>
-                                    </div>
-                                </div>
+                                <p className="mt-auto pt-4 text-sm text-muted-foreground">
+                                    <span className="text-cream">{members.length}</span> {members.length > 1 ? 'membres' : 'membre'}, <span className="text-cream">{upcomingCount}</span> {upcomingCount > 1 ? 'répétitions' : 'répétition'} à venir
+                                </p>
 
-                                <div className="relative z-10 mt-4 flex gap-2">
+                                <div className="mt-3 flex items-center gap-2 *:relative *:z-10">
                                     {isMyGroup ? (
                                         <Button
-                                            variant="outline"
+                                            variant="ghost"
                                             size="sm"
-                                            className="flex-1 border-vu/40 text-vu hover:bg-vu/10 hover:text-vu"
+                                            className="-ml-3 text-muted-foreground hover:bg-vu/10 hover:text-vu"
                                             onClick={() => handleLeaveGroup(group.id, group.name)}
                                         >
-                                            Quitter le groupe
+                                            Quitter
                                         </Button>
                                     ) : (
                                         <Button
-                                            variant="secondary"
+                                            variant="outline"
                                             size="sm"
-                                            className="flex-1"
                                             onClick={() => handleJoinGroup(group.id)}
                                         >
                                             Rejoindre
@@ -504,7 +449,7 @@ function GroupsView() {
                                         <Button
                                             variant="ghost"
                                             size="icon-sm"
-                                            className="text-muted-foreground hover:bg-vu/10 hover:text-vu"
+                                            className="ml-auto text-muted-foreground hover:bg-vu/10 hover:text-vu"
                                             onClick={() => handleDeleteGroup(group.id, group.name)}
                                             title="Supprimer définitivement le groupe"
                                             aria-label={`Supprimer définitivement le groupe ${group.name}`}

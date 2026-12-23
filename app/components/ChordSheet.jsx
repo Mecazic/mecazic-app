@@ -451,9 +451,7 @@ export default function ChordSheet({
         <div
             className={cn(
                 'flex flex-wrap items-center gap-2',
-                stage && 'glass-float pointer-events-auto max-w-full rounded-2xl p-2 shadow-2xl transition-opacity duration-500 max-sm:flex-nowrap max-sm:overflow-x-auto [scrollbar-width:none]',
-                // pendant le défilement, la barre s'efface pour laisser voir les paroles
-                stage && scrolling && 'opacity-40 hover:opacity-100 focus-within:opacity-100'
+                stage && 'max-sm:flex-nowrap max-sm:overflow-x-auto sm:justify-center [scrollbar-width:none]'
             )}
         >
             {(sheet.hasChords || declaredKey) && (
@@ -770,10 +768,11 @@ export default function ChordSheet({
         return (
             <div className={cn('relative flex min-h-0 flex-1 flex-col', className)}>
                 {sectionBar}
-                <div ref={scrollRef} onClick={resyncAt} className={cn('min-h-0 flex-1 overflow-y-auto px-5 pb-40 pt-6 sm:px-10 md:px-16', tapClass)}>
+                <div ref={scrollRef} onClick={resyncAt} className={cn('min-h-0 flex-1 overflow-y-auto px-5 pb-24 pt-6 sm:px-10 md:px-16', tapClass)}>
                     <div className="mx-auto max-w-5xl">{grid}</div>
                 </div>
-                <div className="pointer-events-none absolute inset-x-0 bottom-0 flex justify-center px-3 pb-[calc(1rem+env(safe-area-inset-bottom))]">
+                {/* commandes posées sous les paroles : elles n'en cachent aucune */}
+                <div className="shrink-0 border-t border-white/10 bg-charcoal px-3 pt-2 pb-[calc(0.5rem+env(safe-area-inset-bottom))]">
                     {toolbar}
                 </div>
             </div>
@@ -790,7 +789,7 @@ export default function ChordSheet({
             <div className="flex shrink-0 flex-col gap-2">
                 <div className="flex flex-wrap items-center gap-1.5">
                     <>
-                        <span className="mr-1 text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">Accords</span>
+                        <span className="mr-1 text-xs font-medium text-muted-foreground">Accords</span>
                         {shownChords.map((c) => (
                             <span key={c} className="rounded-md border border-white/10 bg-white/[0.04] px-1.5 py-0.5 font-mono text-[11px] font-semibold text-signal">
                                 {show(c)}

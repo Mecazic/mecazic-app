@@ -116,6 +116,12 @@ export default function Calendar() {
         return () => cancelAnimationFrame(raf);
     }, [currentWeekStart]);
 
+    // Ouverture : une heure avant maintenant (la matinée passée n'intéresse plus)
+    useEffect(() => {
+        const el = stripRef.current;
+        if (el) el.scrollTop = Math.max(0, new Date().getHours() - 9) * 60;
+    }, []);
+
     function getMonday(d) {
         const date = new Date(d);
         const day = date.getDay();
@@ -201,7 +207,7 @@ export default function Calendar() {
     }
 
     const dayNames = ['Lun', 'Mar', 'Mer', 'Jeu', 'Ven', 'Sam', 'Dim'];
-    const monthNames = ['Janvier', 'Février', 'Mars', 'Avril', 'Mai', 'Juin', 'Juillet', 'Août', 'Septembre', 'Octobre', 'Novembre', 'Décembre'];
+    const monthNames = ['janvier', 'février', 'mars', 'avril', 'mai', 'juin', 'juillet', 'août', 'septembre', 'octobre', 'novembre', 'décembre'];
 
     const weekLabel = (() => {
         const start = days[0];
@@ -217,16 +223,16 @@ export default function Calendar() {
             {/* En-tête : transport */}
             <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
                 <div>
-                    <h1 className="font-caps text-2xl font-extrabold uppercase tracking-normal text-cream">Salle de répét</h1>
-                    <p className="mt-0.5 text-xs font-medium uppercase tracking-wider text-muted-foreground">{weekLabel}</p>
+                    <h1 className="font-caps text-3xl uppercase tracking-normal text-cream">Salle de répét</h1>
+                    <p className="mt-1 text-sm text-muted-foreground">{weekLabel}</p>
                 </div>
                 <div className="flex items-center gap-2">
                     {loading && <Loader2 className="h-4 w-4 animate-spin text-muted-foreground" aria-label="Chargement des réservations" />}
-                    <Button variant="ghost" size="icon-sm" className="glass-control transition hover:bg-transparent hover:brightness-110 active:scale-[0.96]" onClick={() => navigateWeek(-1)} aria-label="Semaine précédente">
+                    <Button variant="ghost" size="icon-sm" className="surface-control" onClick={() => navigateWeek(-1)} aria-label="Semaine précédente">
                         <ChevronLeft />
                     </Button>
-                    <Button variant="ghost" size="sm" className="glass-control transition hover:bg-transparent hover:brightness-110 active:scale-[0.96]" onClick={goToToday}>Aujourd&apos;hui</Button>
-                    <Button variant="ghost" size="icon-sm" className="glass-control transition hover:bg-transparent hover:brightness-110 active:scale-[0.96]" onClick={() => navigateWeek(1)} aria-label="Semaine suivante">
+                    <Button variant="ghost" size="sm" className="surface-control" onClick={goToToday}>Aujourd&apos;hui</Button>
+                    <Button variant="ghost" size="icon-sm" className="surface-control" onClick={() => navigateWeek(1)} aria-label="Semaine suivante">
                         <ChevronRight />
                     </Button>
                     <Button size="sm" className="ml-1" onClick={() => { setSelectedSlot(null); setShowModal(true); }}>
@@ -241,29 +247,28 @@ export default function Calendar() {
                 </div>
             )}
 
-            {/* Arrangement multipiste — scrollable horizontalement sur mobile
-                (7 colonnes écrasées sinon), pleine largeur dès md. */}
-            <div ref={stripRef} className="glass-deep animate-in fade-in slide-in-from-bottom-1 overflow-x-auto overflow-y-hidden overscroll-x-contain rounded-xl duration-500">
+            {/* La grille défile dans son cadre : les jours (en haut) et les heures
+                (à gauche) restent toujours visibles. */}
+            <div ref={stripRef} className="surface max-h-[calc(100dvh-20.5rem)] min-h-[320px] overflow-auto overscroll-x-contain rounded-xl md:max-h-[calc(100dvh-13.5rem)]">
                 {/* La clé sur la semaine force le remontage → rejoue le glissement
                     directionnel à chaque changement de semaine (scrub multipiste). */}
                 <div
                     key={formatDate(currentWeekStart)}
                     className={cn(
-                        'grid min-w-[760px] grid-cols-[56px_repeat(7,minmax(0,1fr))] animate-in fade-in duration-[250ms] ease-out md:min-w-0',
-                        slideDir === 'right' && 'slide-in-from-right-12',
-                        slideDir === 'left' && 'slide-in-from-left-12'
+                        'grid min-w-[760px] grid-cols-[56px_repeat(7,minmax(0,1fr))] animate-in fade-in duration-200 ease-out md:min-w-0',
+                        slideDir === 'right' && 'slide-in-from-right-4',
+                        slideDir === 'left' && 'slide-in-from-left-4'
                     )}
                 >
                     {/* Coin de la réglette (sticky : reste visible au scroll mobile) */}
-                    <div className="ruler sticky left-0 z-30 border-b border-r border-border" />
+                    <div className="sticky left-0 top-0 z-30 border-b border-r border-border bg-card" />
                     {days.map((day, i) => (
-                        <div key={i} className={cn('border-b border-border px-1 py-2 text-center', isToday(day) && 'shadow-[inset_2px_0_0_var(--signal)]')}>
-                            <div className={cn('text-[10px] font-medium uppercase tracking-[0.12em]', isToday(day) ? 'text-signal' : 'text-muted-foreground')}>
+                        <div key={i} className={'sticky top-0 z-[25] border-b border-border bg-card px-1 py-2 text-center'}>
+                            <div className={cn('text-xs', isToday(day) ? 'font-medium text-signal' : 'text-muted-foreground')}>
                                 {dayNames[i]}
                             </div>
-                            <div className={cn('mt-0.5 flex items-center justify-center gap-1 font-mono text-lg font-bold leading-none', isToday(day) ? 'text-signal' : 'text-cream')}>
+                            <div className={cn('mx-auto mt-1 flex h-7 w-7 items-center justify-center rounded-full text-base font-semibold leading-none tabular-nums', isToday(day) ? 'bg-signal text-primary-foreground' : 'text-cream')}>
                                 {day.getDate()}
-                                {isToday(day) && <span className="h-1.5 w-1.5 rounded-full bg-vu shadow-[0_0_6px_var(--vu)]" />}
                             </div>
                         </div>
                     ))}
@@ -271,7 +276,7 @@ export default function Calendar() {
                     {/* Lignes horaires */}
                     {hours.map((hour) => (
                         <Fragment key={hour}>
-                            <div className="ruler sticky left-0 z-30 flex min-h-[60px] items-start justify-end border-b border-border px-2 pt-1 font-mono text-[11px] tracking-tight text-muted-foreground">
+                            <div className="sticky left-0 z-[22] flex min-h-[60px] items-start justify-end border-r border-border bg-card px-2 pt-1 text-xs tabular-nums text-muted-foreground">
                                 {String(hour).padStart(2, '0')}:00
                             </div>
                             {days.map((day, dayIdx) => {
@@ -285,24 +290,16 @@ export default function Calendar() {
                                         key={`${dayIdx}-${hour}`}
                                         onClick={() => !past && handleCellClick(day, hour)}
                                         className={cn(
-                                            'relative min-h-[60px] border-b border-r border-border p-0.5 last:border-r-0',
-                                            past ? 'slot-blocked cursor-not-allowed' : 'slot-free cursor-pointer',
-                                            // Repère « aujourd'hui » = rail vertical ambre (pas un wash de fond
-                                            // qui écrasait le contraste du survol). Continu sur toute la colonne.
-                                            today && 'shadow-[inset_2px_0_0_var(--signal)]'
+                                            'relative min-h-[60px] border-border p-0.5',
+                                            dayIdx < 6 && 'border-r',
+                                            hour < 22 && 'border-b',
+                                            past ? 'slot-blocked cursor-not-allowed' : 'slot-free cursor-pointer'
                                         )}
                                     >
                                         {playhead && (
                                             <div className="pointer-events-none absolute inset-x-0 z-20" style={{ top: `${now.getMinutes()}px` }}>
-                                                <div className={cn('relative', today ? 'h-[2px] bg-vu shadow-[0_0_8px_rgba(232,67,31,0.8)]' : 'h-px bg-vu/30')}>
-                                                    {today && (
-                                                        <>
-                                                            <span className="absolute -left-px -top-1 h-0 w-0 border-y-[5px] border-l-[7px] border-y-transparent border-l-vu" />
-                                                            <span className="absolute -top-[8px] right-1 rounded-[3px] bg-vu px-1 font-mono text-[9px] font-semibold leading-[14px] text-cream tabular-nums">
-                                                                {String(now.getHours()).padStart(2, '0')}:{String(now.getMinutes()).padStart(2, '0')}
-                                                            </span>
-                                                        </>
-                                                    )}
+                                                <div className={cn('relative', today ? 'h-[2px] bg-vu' : 'h-px bg-vu/25')}>
+                                                    {today && <span className="absolute -left-1 -top-[3px] h-2 w-2 rounded-full bg-vu" />}
                                                 </div>
                                             </div>
                                         )}
@@ -316,10 +313,10 @@ export default function Calendar() {
                                                     key={r.id}
                                                     onClick={(e) => handleReservationClick(e, r)}
                                                     className={cn(
-                                                        'group/clip absolute inset-x-0.5 z-10 flex flex-col overflow-hidden rounded-sm border-l-[3px] px-1.5 py-1 text-left transition-[height,filter,box-shadow,opacity] hover:z-30 hover:brightness-110 hover:ring-1 hover:ring-cream/25',
+                                                        'group/clip absolute inset-x-0.5 z-10 flex flex-col overflow-hidden rounded-md border-l-[3px] px-1.5 py-1 outline-none focus-visible:ring-2 focus-visible:ring-ring/60 text-left transition-[height,filter,box-shadow,opacity] hover:z-20 hover:brightness-110',
                                                         // Révélation intentionnelle des clips quand les données arrivent
                                                         // (sinon ils « poppent » après le slide de la grille).
-                                                        !loading && 'animate-in fade-in slide-in-from-bottom-1 duration-200',
+                                                        !loading && 'animate-in fade-in duration-200',
                                                         // Réservation passée : atténuée (régression du opacity-40 retiré de la cellule).
                                                         past && 'opacity-45',
                                                         isShort && 'hover:h-[58px]! hover:overflow-visible hover:shadow-lg hover:shadow-black/40'
@@ -328,31 +325,24 @@ export default function Calendar() {
                                                         top: `${parseInt(r.start_time.split(':')[1]) + 2}px`,
                                                         height: `${(r.duration / 60) * 60 - 4}px`,
                                                         borderLeftColor: color,
-                                                        backgroundColor: `color-mix(in srgb, ${color} 33%, #16130F)`,
-                                                        boxShadow: 'inset 0 1px 0 rgba(255,255,255,0.08)',
+                                                        backgroundColor: `color-mix(in srgb, ${color} 30%, #191816)`,
                                                     }}
                                                 >
-                                                    {/* Texture waveform en pied de clip */}
-                                                    <span
-                                                        className="clip-wave pointer-events-none absolute inset-x-0 bottom-0 h-2.5 opacity-45 transition-opacity group-hover/clip:opacity-70"
-                                                        style={{ color }}
-                                                        aria-hidden="true"
-                                                    />
                                                     {/* Créneau court au repos : une seule ligne lisible (groupe + heure).
                                                         Le détail complet apparaît au survol, quand le clip se déploie. */}
                                                     {isShort && (
                                                         <span className="flex items-center gap-1 truncate text-[10px] font-semibold leading-tight text-cream group-hover/clip:hidden">
                                                             <span className="h-1.5 w-1.5 shrink-0 rounded-full" style={{ backgroundColor: color }} />
                                                             <span className="truncate">{r.groups?.name || r.title}</span>
-                                                            <span className="ml-auto shrink-0 font-mono font-normal text-cream/75 tabular-nums">{r.start_time.slice(0, 5)}</span>
+                                                            <span className="ml-auto shrink-0 font-normal text-cream/75 tabular-nums">{r.start_time.slice(0, 5)}</span>
                                                         </span>
                                                     )}
                                                     <span className={cn('flex items-center gap-1 truncate text-[11px] font-semibold leading-tight text-cream', isShort && 'hidden group-hover/clip:flex')}>
                                                         <span className="h-1.5 w-1.5 shrink-0 rounded-full" style={{ backgroundColor: color }} />
                                                         <span className="truncate">{r.title}</span>
                                                     </span>
-                                                    <span className={cn('truncate text-[10px] leading-tight text-cream/60', isShort && 'hidden group-hover/clip:block')}>{r.groups?.name}</span>
-                                                    <span className={cn('relative mt-auto font-mono text-[10px] text-cream/75 tabular-nums', isShort && 'hidden group-hover/clip:block')}>
+                                                    <span className={cn('truncate text-[11px] leading-tight text-cream/70', isShort && 'hidden group-hover/clip:block')}>{r.groups?.name}</span>
+                                                    <span className={cn('relative mt-auto text-[11px] text-cream/75 tabular-nums', isShort && 'hidden group-hover/clip:block')}>
                                                         {r.start_time.slice(0, 5)}–{getEndTime(r.start_time, r.duration)}
                                                     </span>
                                                 </button>
@@ -366,12 +356,11 @@ export default function Calendar() {
                 </div>
             </div>
 
-            {/* Légende : pistes (groupes) */}
+            {/* Légende des couleurs */}
             <div className="mt-5 flex flex-wrap items-center gap-x-4 gap-y-2">
-                <span className="text-[10px] font-medium uppercase tracking-[0.15em] text-muted-foreground">Pistes</span>
                 {groups.map((g) => (
-                    <span key={g.id} className="flex items-center gap-2 text-xs text-cream">
-                        <span className="h-2.5 w-2.5 rounded-[2px]" style={{ backgroundColor: g.color }} />
+                    <span key={g.id} className="flex items-center gap-2 text-xs text-muted-foreground">
+                        <span className="h-2.5 w-2.5 rounded-[3px]" style={{ backgroundColor: g.color }} />
                         {g.name}
                     </span>
                 ))}

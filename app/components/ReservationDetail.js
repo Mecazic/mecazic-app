@@ -16,7 +16,7 @@ function Row({ icon: Icon, label, children }) {
         <div className="flex items-start gap-3">
             <Icon className="mt-0.5 h-5 w-5 shrink-0 text-muted-foreground" />
             <div className="min-w-0">
-                <div className="font-medium text-[11px] uppercase tracking-wider text-muted-foreground">{label}</div>
+                <div className="text-xs font-medium text-muted-foreground">{label}</div>
                 <div className="mt-0.5 font-medium text-cream">{children}</div>
             </div>
         </div>
@@ -74,7 +74,7 @@ export default function ReservationDetail({ reservation, onClose, onDeleted }) {
 
     return (
         <Dialog open onOpenChange={(o) => !o && onClose()}>
-            <DialogContent className="border-border bg-card sm:max-w-md">
+            <DialogContent className="sm:max-w-md">
                 <DialogHeader>
                     <DialogTitle className="font-display tracking-normal text-cream">
                         Détails de la réservation

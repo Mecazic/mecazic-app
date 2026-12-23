@@ -50,7 +50,7 @@ function GroupSkeleton() {
     const block = 'animate-pulse rounded-lg bg-white/[0.05]';
     return (
         <div aria-busy="true" aria-label="Chargement du groupe">
-            <div className="glass mb-6 overflow-hidden rounded-xl">
+            <div className="surface mb-6 overflow-hidden rounded-xl">
                 <div className={`${block} h-28 rounded-none`} />
                 <div className="flex items-center gap-4 p-5">
                     <div className={`${block} h-16 w-16 rounded-xl`} />
@@ -61,7 +61,7 @@ function GroupSkeleton() {
                 </div>
             </div>
             <div className="grid gap-6 lg:grid-cols-3">
-                <div className="glass flex flex-col gap-3 rounded-xl p-5 lg:col-span-2">
+                <div className="surface flex flex-col gap-3 rounded-xl p-5 lg:col-span-2">
                     <div className={`${block} h-6 w-40`} />
                     {[0, 1, 2, 3, 4].map((i) => (
                         <div key={i} className="flex items-center gap-3" style={{ opacity: 1 - i * 0.15 }}>
@@ -75,8 +75,8 @@ function GroupSkeleton() {
                     ))}
                 </div>
                 <div className="flex flex-col gap-6">
-                    <div className={`glass ${block} h-40 rounded-xl`} />
-                    <div className={`glass ${block} h-56 rounded-xl`} />
+                    <div className={`surface ${block} h-40 rounded-xl`} />
+                    <div className={`surface ${block} h-56 rounded-xl`} />
                 </div>
             </div>
         </div>
@@ -404,7 +404,7 @@ function GroupView() {
     const dayNames = ['Dim', 'Lun', 'Mar', 'Mer', 'Jeu', 'Ven', 'Sam'];
     const monthNames = ['JAN', 'FÉV', 'MAR', 'AVR', 'MAI', 'JUIN', 'JUIL', 'AOÛT', 'SEP', 'OCT', 'NOV', 'DÉC'];
 
-    const labelClass = 'text-[11px] font-medium uppercase tracking-wider text-muted-foreground';
+    const labelClass = 'text-xs font-medium text-muted-foreground';
 
     return (
         <AppShell>
@@ -433,7 +433,7 @@ function GroupView() {
             ) : (
                 <>
                     {/* Hero */}
-                    <div className="glass mb-6 overflow-hidden rounded-xl">
+                    <div className="surface mb-6 overflow-hidden rounded-xl">
                         <div className="relative h-28 overflow-hidden">
                             <SafeImg
                                 src={group.banner_url}
@@ -444,46 +444,22 @@ function GroupView() {
                                 <div className="pointer-events-none absolute inset-0" style={{ background: `linear-gradient(120deg, ${group.color}40, transparent 65%)` }} />
                             )}
                         </div>
-                        {/* relative : sans ça, la bannière (bloc positionné) est peinte
-                            par-dessus cette rangée qui remonte sur elle (-mt-11) et masque le nom. */}
-                        <div className="relative -mt-11 flex flex-wrap items-end gap-4 px-6 pb-6">
+                        {/* Seule la photo remonte sur la bannière ; le texte commence dessous. */}
+                        <div className="relative flex flex-wrap items-start gap-x-5 gap-y-3 px-5 pb-5 sm:px-6">
                             <div
-                                className="flex h-20 w-20 shrink-0 items-center justify-center overflow-hidden rounded-lg border shadow-md backdrop-blur"
-                                style={{ backgroundColor: group.color + '30', color: group.color, borderColor: group.color + '60' }}
+                                className="-mt-10 flex h-20 w-20 shrink-0 items-center justify-center overflow-hidden rounded-xl ring-4 ring-card"
+                                style={{ backgroundColor: `color-mix(in srgb, ${group.color} 28%, var(--card))`, color: group.color }}
                             >
                                 <SafeImg src={group.avatar_url} className="h-full w-full object-cover" fallback={<Music className="h-9 w-9" />} />
                             </div>
-                            <div className="min-w-[240px] flex-1">
-                                <div className="flex flex-wrap items-center gap-3">
-                                    <h1 className="font-caps text-3xl font-extrabold uppercase tracking-normal text-cream">{group.name}</h1>
-                                    {group.description && (
-                                        <span
-                                            className="rounded-full px-3 py-0.5 text-xs font-semibold text-white"
-                                            style={{ backgroundColor: group.color }}
-                                        >
-                                            {group.description}
-                                        </span>
-                                    )}
-                                </div>
-                                <div className="mt-1 flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
-                                    <span>{members.length} membre{members.length > 1 ? 's' : ''}</span>
-                                    <span>·</span>
-                                    <span>{repertoire.length} morceau{repertoire.length > 1 ? 'x' : ''}</span>
-                                    <span>·</span>
-                                    <span>{reservations.length} répét{reservations.length > 1 ? 's' : ''} à venir</span>
-                                </div>
-                                {members.length > 0 && (
-                                    <div className="mt-3 flex items-center -space-x-2">
-                                        {members.slice(0, 8).map(m => (
-                                            <Avatar key={m.id} name={m.username} size={32} />
-                                        ))}
-                                        {members.length > 8 && (
-                                            <span className="ml-3 font-mono text-xs font-semibold text-muted-foreground">+{members.length - 8}</span>
-                                        )}
-                                    </div>
-                                )}
+                            <div className="min-w-0 flex-1 basis-60 pt-3">
+                                <h1 className="font-caps text-3xl uppercase leading-tight tracking-normal text-cream [overflow-wrap:anywhere]">{group.name}</h1>
+                                {group.description && <p className="mt-1 text-sm text-cream/85">{group.description}</p>}
+                                <p className="mt-1 text-sm text-muted-foreground">
+                                    {members.length} membre{members.length > 1 ? 's' : ''}, {repertoire.length} morceau{repertoire.length > 1 ? 'x' : ''}, {reservations.length} répétition{reservations.length > 1 ? 's' : ''} à venir
+                                </p>
                             </div>
-                            <div className="ml-auto flex flex-wrap items-center gap-2">
+                            <div className="flex flex-wrap items-center gap-2 pt-3 sm:ml-auto">
                                 {canEdit && (
                                     <Button variant="outline" onClick={openEdit}>
                                         <Pencil className="h-4 w-4" />
@@ -492,8 +468,8 @@ function GroupView() {
                                 )}
                                 {isMyGroup ? (
                                     <Button
-                                        variant="outline"
-                                        className="border-vu/40 text-vu hover:bg-vu/10 hover:text-vu"
+                                        variant="ghost"
+                                        className="text-muted-foreground hover:bg-vu/10 hover:text-vu"
                                         onClick={handleLeave}
                                     >
                                         Quitter le groupe
@@ -552,7 +528,7 @@ function GroupView() {
                         <div className="flex flex-col gap-5">
                             {/* Prochains concerts du groupe (affiché seulement s'il y en a) */}
                             {gigs.length > 0 && (
-                                <div className="glass rounded-xl p-5">
+                                <div className="surface rounded-xl p-5">
                                     <div className="mb-4 flex items-center justify-between">
                                         <h2 className="flex items-center gap-2 font-display text-base font-bold tracking-normal text-cream">
                                             <Mic2 className="h-4 w-4 text-signal" />
@@ -571,18 +547,17 @@ function GroupView() {
                                                 <Link
                                                     key={g.id}
                                                     href={`/concerts?c=${c.id}`}
-                                                    className="group flex items-center gap-3 rounded-md border border-border bg-panel px-3 py-2.5 transition-colors hover:border-white/20"
+                                                    className="group flex items-center gap-3 rounded-lg bg-panel px-3 py-2.5 transition-colors duration-150 hover:bg-accent"
                                                 >
                                                     <span
-                                                        className="flex h-12 w-12 shrink-0 flex-col items-center justify-center rounded-md border bg-card"
-                                                        style={{ borderColor: group.color + '50' }}
+                                                        className="flex w-9 shrink-0 flex-col items-center"
                                                     >
-                                                        <span className="font-mono text-lg font-bold leading-none text-cream">{d.getDate()}</span>
-                                                        <span className="text-[9px] font-semibold tracking-wider text-muted-foreground">{monthNames[d.getMonth()]}</span>
+                                                        <span className="text-lg font-semibold leading-none tabular-nums text-cream">{d.getDate()}</span>
+                                                        <span className="mt-1 text-xs lowercase leading-none text-muted-foreground">{monthNames[d.getMonth()]}</span>
                                                     </span>
                                                     <span className="flex min-w-0 flex-1 flex-col">
                                                         <span className="truncate font-semibold text-cream">{c.name}</span>
-                                                        <span className="truncate font-mono text-xs text-muted-foreground">
+                                                        <span className="truncate text-xs tabular-nums text-muted-foreground">
                                                             {dayNames[d.getDay()]}
                                                             {g.start_time ? ` · ${g.start_time.slice(0, 5)}` : ''}
                                                             {g.duration_minutes ? ` · ${g.duration_minutes} min` : ''}
@@ -610,11 +585,11 @@ function GroupView() {
                             )}
 
                             {/* Prochaines réservations */}
-                            <div className="glass rounded-xl p-5">
+                            <div className="surface rounded-xl p-5">
                                 <div className="mb-4 flex items-center justify-between">
                                     <h2 className="flex items-center gap-2 font-display text-base font-bold tracking-normal text-cream">
                                         <CalendarDays className="h-4 w-4 text-signal" />
-                                        Prochaines réservations
+                                        Répétitions
                                     </h2>
                                     {reservations.length > 0 && (
                                         <Button
@@ -634,17 +609,16 @@ function GroupView() {
                                             const d = new Date(r.date + 'T00:00:00');
                                             const withPlan = i === 0 && plan?.songs.length > 0;
                                             const row = (
-                                                <div key={r.id} className={cn('flex items-center gap-3 rounded-md border border-border bg-panel px-3 py-2.5', withPlan && 'rounded-b-none border-b-0')}>
+                                                <div key={r.id} className={cn('flex items-center gap-3 rounded-lg bg-panel px-3 py-2.5', withPlan && 'rounded-b-none')}>
                                                     <span
-                                                        className="flex h-12 w-12 shrink-0 flex-col items-center justify-center rounded-md border bg-card"
-                                                        style={{ borderColor: group.color + '50' }}
+                                                        className="flex w-9 shrink-0 flex-col items-center"
                                                     >
-                                                        <span className="font-mono text-lg font-bold leading-none text-cream">{d.getDate()}</span>
-                                                        <span className="text-[9px] font-semibold tracking-wider text-muted-foreground">{monthNames[d.getMonth()]}</span>
+                                                        <span className="text-lg font-semibold leading-none tabular-nums text-cream">{d.getDate()}</span>
+                                                        <span className="mt-1 text-xs lowercase leading-none text-muted-foreground">{monthNames[d.getMonth()]}</span>
                                                     </span>
                                                     <span className="flex min-w-0 flex-col">
-                                                        <span className="font-semibold text-cream">{r.title || 'Répétition'}</span>
-                                                        <span className="font-mono text-xs text-muted-foreground">
+                                                        <span className="truncate font-semibold text-cream">{r.title || 'Répétition'}</span>
+                                                        <span className="text-xs tabular-nums text-muted-foreground">
                                                             {dayNames[d.getDay()]} · {r.start_time.slice(0, 5)} → {getEndTime(r.start_time, r.duration)}
                                                         </span>
                                                     </span>
@@ -654,7 +628,7 @@ function GroupView() {
                                             return (
                                                 <div key={r.id}>
                                                     {row}
-                                                    <div className="rounded-b-md border border-border border-t-white/[0.06] bg-panel/60 px-3 pb-3 pt-2.5 animate-in fade-in duration-300">
+                                                    <div className="rounded-b-lg border-t border-white/[0.07] bg-panel px-3 pb-3 pt-2.5 animate-in fade-in duration-300">
                                                         <div className="mb-2 flex items-center justify-between gap-2">
                                                             <span className={cn(labelClass, 'whitespace-nowrap')}>
                                                                 À travailler · {plan.songs.length + plan.more}
@@ -717,17 +691,17 @@ function GroupView() {
                                         })}
                                     </div>
                                 ) : (
-                                    <p className="py-2 text-sm italic text-muted-foreground">Aucune réservation prévue — direction le calendrier.</p>
+                                    <p className="py-2 text-sm text-muted-foreground">Rien de prévu. Réserve la salle depuis le calendrier.</p>
                                 )}
                             </div>
 
                             {/* Membres */}
-                            <div className="glass rounded-xl p-5">
+                            <div className="surface rounded-xl p-5">
                                 <div className="mb-4 flex items-center justify-between">
                                     <h2 className="flex items-center gap-2 font-display text-base font-bold tracking-normal text-cream">
                                         <Users className="h-4 w-4 text-signal" />
                                         Membres
-                                        <span className="rounded-full border border-border bg-panel px-2 py-0.5 text-[11px] font-bold text-muted-foreground">
+                                        <span className="text-sm font-normal text-muted-foreground">
                                             {members.length}
                                         </span>
                                     </h2>
@@ -735,19 +709,19 @@ function GroupView() {
                                 {members.length > 0 ? (
                                     <div className="flex flex-col gap-1">
                                         {members.map(m => (
-                                            <div key={m.id} className="flex items-center gap-3 rounded-md px-2 py-2 transition-colors hover:bg-panel/60">
+                                            <div key={m.id} className="flex items-center gap-3 py-1.5">
                                                 <Avatar name={m.username} size={34} />
-                                                <span className="font-medium text-cream">{m.username}</span>
+                                                <span className="min-w-0 truncate font-medium text-cream">{m.username}</span>
                                                 {m.role === 'admin' && (
-                                                    <span className="ml-auto rounded-full bg-signal/15 px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wider text-signal">
-                                                        admin
+                                                    <span className="ml-auto shrink-0 text-xs text-muted-foreground">
+                                                        Admin
                                                     </span>
                                                 )}
                                             </div>
                                         ))}
                                     </div>
                                 ) : (
-                                    <p className="py-2 text-sm italic text-muted-foreground">Personne pour le moment.</p>
+                                    <p className="py-2 text-sm text-muted-foreground">Personne pour le moment.</p>
                                 )}
                             </div>
                         </div>
@@ -796,7 +770,7 @@ function GroupView() {
                                                     aria-label={c.label}
                                                     aria-pressed={editColor === c.color}
                                                     className={cn(
-                                                        'h-9 w-9 rounded-lg ring-2 ring-offset-2 ring-offset-card transition-transform focus-visible:outline-none focus-visible:ring-cream/70',
+                                                        'h-9 w-9 rounded-lg ring-2 ring-offset-2 ring-offset-[#211F1D] transition-transform focus-visible:outline-none focus-visible:ring-cream/70',
                                                         editColor === c.color ? 'scale-110 ring-cream' : 'ring-transparent hover:scale-105'
                                                     )}
                                                     style={{ backgroundColor: c.color }}

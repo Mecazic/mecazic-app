@@ -45,7 +45,7 @@ export default function StatusPill({ value, onChange, size = 'sm', className }) 
             >
                 <Badge status={status} interactive size={size} className={className} />
             </DropdownMenuTrigger>
-            <DropdownMenuContent align="start" className="glass min-w-[190px] rounded-xl border-white/10 p-1" onClick={(e) => e.stopPropagation()}>
+            <DropdownMenuContent align="start" className="min-w-[190px]" onClick={(e) => e.stopPropagation()}>
                 {STATUSES.map((s) => (
                     <DropdownMenuItem
                         key={s.value}

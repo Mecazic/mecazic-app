@@ -60,11 +60,11 @@ export default function SetModal({ concertId, set, groups, currentOrder, onClose
 
     const durationOptions = [15, 20, 30, 45, 60, 90, 120];
     const selectedGroup = groups.find(g => g.id === groupId);
-    const labelClass = 'font-medium text-[11px] uppercase tracking-wider text-muted-foreground';
+    const labelClass = 'text-xs font-medium text-muted-foreground';
 
     return (
         <Dialog open onOpenChange={(o) => !o && onClose()}>
-            <DialogContent className="border-border bg-card sm:max-w-md">
+            <DialogContent className="sm:max-w-md">
                 <DialogHeader>
                     <DialogTitle className="font-display tracking-normal text-cream">
                         {set ? 'Modifier le passage' : 'Ajouter un passage'}

@@ -345,10 +345,10 @@ export default function ConcertDetail({ concert, onBack, onRefresh, groups, user
                     <ArrowLeft className="h-4 w-4" />
                     Retour
                 </button>
-                <h1 className="font-caps text-3xl font-extrabold uppercase tracking-normal text-cream">
+                <h1 className="font-caps text-3xl uppercase leading-tight tracking-normal text-cream [overflow-wrap:anywhere]">
                     {concert.name}
                 </h1>
-                <div className="mt-2 flex flex-wrap gap-4 text-sm text-muted-foreground">
+                <div className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-sm text-muted-foreground">
                     <span className="flex items-center gap-1.5">
                         <CalendarDays className="h-4 w-4 text-signal" />{formattedDate}
                     </span>
@@ -358,6 +358,11 @@ export default function ConcertDetail({ concert, onBack, onRefresh, groups, user
                         </span>
                     )}
                 </div>
+                {sets.length > 0 && (
+                    <p className="mt-2 text-sm text-muted-foreground">
+                        {sets.length} passage{sets.length !== 1 ? 's' : ''}, {totalSongs} chanson{totalSongs !== 1 ? 's' : ''}, {totalDuration} min au total
+                    </p>
+                )}
                 {concert.description && (
                     <p className="mt-2 text-sm leading-relaxed text-muted-foreground">{concert.description}</p>
                 )}
@@ -381,56 +386,15 @@ export default function ConcertDetail({ concert, onBack, onRefresh, groups, user
                 </div>
             </div>
 
-            {/* Barre de stats */}
-            <div className="glass mb-5 flex gap-8 rounded-xl px-6 py-4">
-                <div className="flex flex-col items-center">
-                    <span className="font-mono text-2xl font-extrabold text-signal">{sets.length}</span>
-                    <span className="text-[10px] font-medium uppercase tracking-wider text-muted-foreground">
-                        Passage{sets.length !== 1 ? 's' : ''}
-                    </span>
-                </div>
-                <div className="flex flex-col items-center">
-                    <span className="font-mono text-2xl font-extrabold text-signal">{totalSongs}</span>
-                    <span className="text-[10px] font-medium uppercase tracking-wider text-muted-foreground">
-                        Chanson{totalSongs !== 1 ? 's' : ''}
-                    </span>
-                </div>
-                <div className="flex flex-col items-center">
-                    <span className="font-mono text-2xl font-extrabold text-signal">{totalDuration}</span>
-                    <span className="text-[10px] font-medium uppercase tracking-wider text-muted-foreground">
-                        min totales
-                    </span>
-                </div>
-            </div>
-
-            {/* Barre de progression (bus de mix) */}
+            {/* Déroulé : un segment par groupe, large selon sa durée, le nom dessous */}
             {sets.length > 0 && (
-                <div className="mb-6">
-                    <div className="flex h-2 gap-0.5 overflow-hidden rounded-full bg-panel">
-                        {sets.map((set) => {
-                            const width = totalDuration > 0
-                                ? (set.duration_minutes / totalDuration) * 100
-                                : 100 / sets.length;
-                            return (
-                                <div
-                                    key={set.id}
-                                    className="h-full rounded-full"
-                                    style={{
-                                        width: `${width}%`,
-                                        backgroundColor: set.groups?.color || '#666',
-                                    }}
-                                    title={`${set.groups?.name}: ${set.duration_minutes} min`}
-                                />
-                            );
-                        })}
-                    </div>
-                    <div className="mt-1.5 flex flex-wrap justify-around gap-x-3 text-[11px] font-semibold">
-                        {sets.map(set => (
-                            <span key={set.id} style={{ color: set.groups?.color || '#666' }}>
-                                {set.groups?.name}
-                            </span>
-                        ))}
-                    </div>
+                <div className="mb-6 flex gap-1">
+                    {sets.map((set) => (
+                        <div key={set.id} className="min-w-0" style={{ flex: `${set.duration_minutes || 1} 1 0%` }} title={`${set.groups?.name} : ${set.duration_minutes} min`}>
+                            <div className="h-1.5 rounded-full" style={{ backgroundColor: set.groups?.color || '#666' }} />
+                            <div className="mt-1.5 truncate text-xs text-muted-foreground">{set.groups?.name}</div>
+                        </div>
+                    ))}
                 </div>
             )}
 
@@ -438,7 +402,7 @@ export default function ConcertDetail({ concert, onBack, onRefresh, groups, user
             {loading ? (
                 <ProgrammeSkeleton />
             ) : (
-                <div className="glass rounded-xl p-6 animate-in fade-in duration-300">
+                <div className="surface rounded-xl p-4 animate-in fade-in duration-200 sm:p-6">
                     <div className="mb-6 flex items-center justify-between">
                         <h2 className="font-display text-lg font-bold tracking-normal text-cream">Programme</h2>
                         <Button
@@ -472,23 +436,22 @@ export default function ConcertDetail({ concert, onBack, onRefresh, groups, user
                                 const color = set.groups?.color || '#666';
 
                                 return (
-                                    <div key={set.id} data-row className="flex gap-4">
+                                    <div key={set.id} data-row className="flex gap-2 sm:gap-4">
                                         {/* Connecteur */}
-                                        <div className="flex w-6 flex-col items-center pt-1.5">
+                                        <div className="flex w-4 shrink-0 flex-col items-center pt-5">
                                             <div
-                                                className="h-3.5 w-3.5 shrink-0 rounded-full"
-                                                style={{ backgroundColor: color, boxShadow: `0 0 8px ${color}66` }}
+                                                className="h-2.5 w-2.5 shrink-0 rounded-full"
+                                                style={{ backgroundColor: color }}
                                             />
                                             {index < sets.length - 1 && (
-                                                <div className="mt-1 w-0.5 flex-1 bg-border" />
+                                                <div className="-mb-3 mt-2 w-px flex-1 bg-white/10" />
                                             )}
                                         </div>
 
                                         {/* Contenu */}
                                         <div className="min-w-0 flex-1 pb-4">
                                             <div
-                                                className="cursor-pointer rounded-md border border-border bg-panel p-3 transition-colors hover:border-border/80 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/60"
-                                                style={{ borderLeftColor: color, borderLeftWidth: '3px' }}
+                                                className="cursor-pointer rounded-lg bg-panel p-3.5 transition-colors duration-150 hover:bg-[#2A2826] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/60"
                                                 onClick={() => setExpandedSet(isExpanded ? null : set.id)}
                                                 onKeyDown={(e) => {
                                                     if ((e.key === 'Enter' || e.key === ' ') && e.target === e.currentTarget) {
@@ -504,15 +467,11 @@ export default function ConcertDetail({ concert, onBack, onRefresh, groups, user
                                                 {/* Sur mobile, les actions passent à la ligne au lieu d'écraser le nom du groupe */}
                                                 <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1.5">
                                                     <div className="flex min-w-0 flex-1 basis-48 items-center gap-3">
-                                                        <div className="min-w-[50px] font-mono text-lg font-bold text-cream">
+                                                        <div className="min-w-[50px] text-lg font-semibold tabular-nums text-cream">
                                                             {formatTime(set.start_time)}
                                                         </div>
                                                         <div className="min-w-0">
-                                                            <div className="flex items-center gap-2 font-bold text-cream">
-                                                                <span
-                                                                    className="h-2.5 w-2.5 shrink-0 rounded-full"
-                                                                    style={{ backgroundColor: color }}
-                                                                />
+                                                            <div className="font-semibold text-cream">
                                                                 {set.groups?.name || 'Groupe inconnu'}
                                                             </div>
                                                             <div className="mt-0.5 text-xs text-muted-foreground">
@@ -614,15 +573,17 @@ export default function ConcertDetail({ concert, onBack, onRefresh, groups, user
 
                                                 {/* Barre de remplissage */}
                                                 {set.duration_minutes > 0 && (
-                                                    <div className="relative mt-4 h-1.5 rounded-full bg-white/[0.06]">
-                                                        <div
-                                                            className="h-full rounded-full opacity-60"
-                                                            style={{ width: `${fillPercent}%`, backgroundColor: color }}
-                                                        />
-                                                        <span className={cn('absolute -top-4 right-0 font-mono text-[10px]', overBy > 0 ? 'text-destructive' : 'text-muted-foreground')}>
-                                                            {formatDuration(songsDuration)} / {set.duration_minutes}:00
-                                                            {overBy > 0 ? ` · dépasse de ${formatDuration(overBy)}` : clock.end ? ` · fin vers ${clock.end}` : ''}
-                                                        </span>
+                                                    <div className="mt-3">
+                                                        <div className={cn('mb-1 text-right text-xs tabular-nums', overBy > 0 ? 'text-destructive' : 'text-muted-foreground')}>
+                                                            {formatDuration(songsDuration)} sur {set.duration_minutes} min
+                                                            {overBy > 0 ? `, dépasse de ${formatDuration(overBy)}` : clock.end ? `, fin vers ${clock.end}` : ''}
+                                                        </div>
+                                                        <div className="h-1 overflow-hidden rounded-full bg-white/[0.08]">
+                                                            <div
+                                                                className="h-full rounded-full transition-[width] duration-200 ease-out"
+                                                                style={{ width: `${fillPercent}%`, backgroundColor: overBy > 0 ? 'var(--destructive)' : color }}
+                                                            />
+                                                        </div>
                                                     </div>
                                                 )}
 
@@ -638,13 +599,13 @@ export default function ConcertDetail({ concert, onBack, onRefresh, groups, user
                                                 à l'ouverture comme à la fermeture ; repliée = inerte (ni clic ni Tab) */}
                                             <div
                                                 className={cn(
-                                                    'grid transition-[grid-template-rows,opacity] duration-300 ease-out motion-reduce:transition-none',
+                                                    'grid transition-[grid-template-rows,opacity] duration-200 ease-out motion-reduce:transition-none',
                                                     isExpanded ? 'grid-rows-[1fr] opacity-100' : 'grid-rows-[0fr] opacity-0'
                                                 )}
                                                 inert={!isExpanded}
                                             >
                                             <div className="min-h-0 overflow-hidden">
-                                                <div className="mt-2 overflow-hidden rounded-md border border-border bg-card">
+                                                <div className="mt-2 overflow-hidden rounded-lg border border-border bg-card">
                                                     <div className="flex items-center justify-between border-b border-border px-4 py-3">
                                                         <h4 className="flex items-center gap-2 font-display text-sm font-semibold tracking-normal text-cream">
                                                             Setlist
@@ -679,7 +640,7 @@ export default function ConcertDetail({ concert, onBack, onRefresh, groups, user
                                                                             {copiedSet === set.id ? <Check className="h-3.5 w-3.5 text-chart-3" /> : <MoreHorizontal className="h-4 w-4" />}
                                                                         </Button>
                                                                     </DropdownMenuTrigger>
-                                                                    <DropdownMenuContent align="end" className="glass min-w-[220px] rounded-xl border-white/10 p-1">
+                                                                    <DropdownMenuContent align="end" className="min-w-[220px]">
                                                                         <DropdownMenuItem onSelect={() => copySetlist(set)} className="gap-2 rounded-lg">
                                                                             <Copy className="h-3.5 w-3.5" />
                                                                             Copier en texte (WhatsApp…)
@@ -712,7 +673,7 @@ export default function ConcertDetail({ concert, onBack, onRefresh, groups, user
                                                             items={setSongs}
                                                             onMove={(from, to) => handleDropSong(set.id, from, to)}
                                                             renderRow={(song, songIdx, { handle }) => (
-                                                                <div data-row className="group flex flex-wrap items-center gap-x-3 gap-y-1 py-2 pl-2 pr-4 transition-colors hover:bg-panel/60 animate-in fade-in slide-in-from-bottom-1 duration-300">
+                                                                <div data-row className="group flex flex-wrap items-center gap-x-3 gap-y-1 py-2 pl-2 pr-4 transition-colors hover:bg-panel/60">
                                                                     <button
                                                                         type="button"
                                                                         {...handle}

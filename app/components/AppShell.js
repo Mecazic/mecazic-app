@@ -3,19 +3,20 @@
 import { usePathname } from 'next/navigation';
 import Sidebar from './Sidebar';
 import Topbar from './Topbar';
+import { usePlayer } from '@/app/contexts/PlayerContext';
+import { cn } from '@/lib/utils';
 
 // Layout commun des pages connectées : sidebar console + master strip + contenu
 export default function AppShell({ children }) {
     const pathname = usePathname();
+    const { current } = usePlayer(); // lecteur ouvert : la page garde sa place en bas
     return (
         <div className="relative min-h-dvh bg-console text-foreground">
-            {/* Matière : lueur + vignette + grain de rack, derrière tout le contenu */}
-            <div className="console-fx pointer-events-none fixed inset-0 z-0" aria-hidden="true" />
             <Sidebar />
-            <main className="relative z-10 min-h-dvh px-4 pb-24 md:ml-[260px] md:px-8 md:pb-10">
+            <main className={cn('relative min-h-dvh px-4 md:ml-[240px] md:px-8', current ? 'pb-40 md:pb-28' : 'pb-24 md:pb-10')}>
                 <Topbar />
-                {/* entrée douce à chaque changement de page */}
-                <div key={pathname} className="animate-in fade-in slide-in-from-bottom-2 duration-300 ease-out">
+                {/* changement de page : simple fondu, court (on navigue souvent) */}
+                <div key={pathname} className="animate-in fade-in duration-200 ease-out">
                     {children}
                 </div>
             </main>

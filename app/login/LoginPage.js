@@ -56,29 +56,28 @@ export default function LoginPage() {
 
     return (
         <div className="relative flex min-h-dvh items-center justify-center bg-console px-4 py-10">
-            <div className="console-fx pointer-events-none fixed inset-0" aria-hidden="true" />
             <div className="relative z-10 w-full max-w-sm">
                 {/* Marque : témoin VU + nom */}
                 <div className="mb-8 flex flex-col items-center text-center">
                     <span className="mb-4 flex h-14 w-14 items-center justify-center rounded-lg bg-panel ring-1 ring-border">
                         <span className="flex h-6 items-end gap-[3px]">
-                            <span className="w-1 animate-pulse bg-signal" style={{ height: '45%' }} />
+                            <span className="w-1 bg-signal" style={{ height: '45%' }} />
                             <span className="w-1 bg-signal" style={{ height: '100%' }} />
                             <span className="w-1 bg-signal/60" style={{ height: '65%' }} />
                         </span>
                     </span>
                     <h1 className="font-caps text-3xl font-extrabold uppercase tracking-normal text-cream">Mecazic</h1>
-                    <p className="mt-1 font-medium text-xs uppercase tracking-[0.18em] text-muted-foreground">
+                    <p className="mt-1 text-xs font-medium text-muted-foreground">
                         Salle de musique · ISAE-Supméca
                     </p>
                 </div>
 
                 {/* Console de connexion */}
-                <div className="glass rounded-2xl p-6 sm:p-8">
+                <div className="surface rounded-2xl p-6 sm:p-8">
                     <form className="flex flex-col gap-4" onSubmit={handleSubmit}>
                         {isRegister && (
                             <div className="flex flex-col gap-1.5">
-                                <label htmlFor="login-username" className="font-medium text-[11px] uppercase tracking-wider text-muted-foreground">
+                                <label htmlFor="login-username" className="text-xs font-medium text-muted-foreground">
                                     Nom / Pseudo
                                 </label>
                                 <Input
@@ -96,7 +95,7 @@ export default function LoginPage() {
                         )}
 
                         <div className="flex flex-col gap-1.5">
-                            <label htmlFor="login-email" className="font-medium text-[11px] uppercase tracking-wider text-muted-foreground">
+                            <label htmlFor="login-email" className="text-xs font-medium text-muted-foreground">
                                 Email
                             </label>
                             <Input
@@ -113,7 +112,7 @@ export default function LoginPage() {
                         </div>
 
                         <div className="flex flex-col gap-1.5">
-                            <label htmlFor="login-password" className="font-medium text-[11px] uppercase tracking-wider text-muted-foreground">
+                            <label htmlFor="login-password" className="text-xs font-medium text-muted-foreground">
                                 Mot de passe
                             </label>
                             <Input

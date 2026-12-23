@@ -58,7 +58,11 @@ export default function SheetBody({ sheet, tx = (c) => c, showChords = true, lin
         }
         return (
             <div key={key} data-li={li} className={cn('mb-[0.35em] leading-[1.3]', sung)}>
-                {wordsOf(line.segments).map((word, wi) => (
+                {wordsOf(line.segments).map((word, wi) => (!word.some((p) => p.chord) ? (
+                    // mot sans accord : pas de place réservée au-dessus (sinon un trou
+                    // apparaît quand la fin de la ligne passe dessous, sur téléphone)
+                    <span key={wi} className="inline-block whitespace-pre align-bottom text-cream/95">{word.map((p) => p.text).join('') || ' '}</span>
+                ) : (
                     <span key={wi} className="inline-flex items-end align-bottom">
                         {word.map((p, pi) => (
                             <span key={pi} className="inline-flex flex-col">
@@ -71,7 +75,7 @@ export default function SheetBody({ sheet, tx = (c) => c, showChords = true, lin
                             </span>
                         ))}
                     </span>
-                ))}
+                )))}
             </div>
         );
     };

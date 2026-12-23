@@ -16,6 +16,7 @@ import { formatDuration, findLyrics } from '@/lib/music';
 import { youtubeId } from '@/lib/youtube';
 import { looksLikeChordsOverLyrics, lyricLines, lyricsIndex, lyricsMatch, chordName } from '@/lib/chords';
 import { cn } from '@/lib/utils';
+import { useSlider } from '@/lib/motion';
 
 const SORTS = [
     { id: 'title', label: 'Titre A→Z' },
@@ -51,10 +52,9 @@ const SongRow = memo(function SongRow({ song, index, accent, v2, canModify, canD
         <li
             className={cn(
                 // hors écran, la ligne n'est ni mise en page ni peinte (gros répertoire)
-                'group/row relative flex items-center gap-3 rounded-xl border border-transparent px-2 py-2 transition-[background-color,border-color,transform] duration-200 hover:border-white/10 hover:bg-white/[0.045] animate-in fade-in slide-in-from-bottom-1 [content-visibility:auto] [contain-intrinsic-size:auto_56px]',
+                'group/row relative flex items-center gap-3 rounded-xl border border-transparent px-2 py-2 transition-colors duration-150 hover:bg-white/[0.045] animate-in fade-in duration-200 [content-visibility:auto] [contain-intrinsic-size:auto_56px]',
                 highlight && 'border-signal/40 bg-signal/[0.07]'
             )}
-            style={{ animationDelay: `${Math.min(index, 12) * 28}ms`, animationFillMode: 'backwards', animationDuration: '320ms' }}
         >
             {/* zone cliquable principale */}
             <button
@@ -64,14 +64,14 @@ const SongRow = memo(function SongRow({ song, index, accent, v2, canModify, canD
                 aria-label={`Ouvrir la fiche de ${song.title}`}
             >
                 <span
-                    className="relative flex h-11 w-11 shrink-0 items-center justify-center overflow-hidden rounded-lg border border-white/10 shadow-md transition-transform duration-300 group-hover/row:scale-[1.04]"
+                    className="relative flex h-11 w-11 shrink-0 items-center justify-center overflow-hidden rounded-lg "
                     style={{ backgroundColor: `${accent}1f`, color: accent }}
                 >
                     {cover ? <img src={cover} alt="" className="h-full w-full object-cover animate-in fade-in duration-500" loading="lazy" /> : <Music className="h-5 w-5" />}
                     {v2 && (
                         // statut sur mobile (la pastille complète est masquée faute de place)
                         <span
-                            className="absolute bottom-0.5 right-0.5 h-2.5 w-2.5 rounded-full ring-2 ring-[#1b1916] sm:hidden"
+                            className="absolute bottom-0.5 right-0.5 h-2.5 w-2.5 rounded-full ring-2 ring-card sm:hidden"
                             style={{ backgroundColor: statusOf(song.status).color }}
                             title={statusOf(song.status).label}
                         />
@@ -115,7 +115,7 @@ const SongRow = memo(function SongRow({ song, index, accent, v2, canModify, canD
                         <Play className="h-4 w-4" />
                     </button>
                 ) : (
-                    <span className="h-8 w-8" aria-hidden="true" />
+                    <span className="h-8 w-8 max-sm:hidden" aria-hidden="true" />
                 )}
                 <button
                     type="button"
@@ -129,7 +129,7 @@ const SongRow = memo(function SongRow({ song, index, accent, v2, canModify, canD
                 {canDelete && (
                     <button
                         type="button"
-                        className={cn(iconBtn, 'hover:text-vu [@media(hover:hover)]:opacity-0 group-hover/row:opacity-100 focus-visible:opacity-100')}
+                        className={cn(iconBtn, 'max-sm:hidden hover:text-vu [@media(hover:hover)]:opacity-0 group-hover/row:opacity-100 focus-visible:opacity-100')}
                         onClick={(e) => onDelete(song, e.currentTarget.closest('li'))}
                         aria-label={`Supprimer ${song.title} du répertoire`}
                         title="Supprimer"
@@ -285,21 +285,22 @@ export default function RepertoirePanel({
     const filtered = query.trim() || (v2 && filter !== 'all') || onlyNoChords;
 
     // Carnet : les grilles des morceaux affichés (filtre et tri compris)
+    const [slideRef, slideStyle] = useSlider(`${filter}:${v2}:${songs.length > 2}`);
     const [printing, setPrinting] = useState(false);
     const printable = list.filter((s) => s.lyrics?.trim());
     const bookLabel = query.trim() ? `« ${query.trim()} »` : v2 && filter !== 'all' ? statusOf(filter).label : 'Répertoire';
 
     return (
-        <div className="glass rounded-xl p-5">
+        <div className="surface rounded-xl p-5">
             {/* En-tête */}
             <div className="mb-4 flex flex-wrap items-center gap-3">
                 <h2 className="flex items-center gap-2 font-display text-base font-bold tracking-normal text-cream">
                     <Guitar className="h-4 w-4 text-signal" />
                     Répertoire
-                    <span className="rounded-full border border-border bg-panel px-2 py-0.5 text-[11px] font-bold text-muted-foreground">{songs.length}</span>
+                    <span className="text-sm font-normal text-muted-foreground">{songs.length}</span>
                 </h2>
                 {songs.length > 0 && (
-                    <span className="font-mono text-[11px] text-muted-foreground">
+                    <span className="text-xs tabular-nums text-muted-foreground">
                         {totalLabel(total)}
                         {v2 && readySongs.length > 0 && (
                             <span className="text-chart-3"> · {readySongs.length} prêt{readySongs.length > 1 ? 's' : ''} ({totalLabel(readyTotal)})</span>
@@ -419,16 +420,17 @@ export default function RepertoirePanel({
 
             {/* Outils */}
             {songs.length > 2 && (
-                <div className="mb-3 flex flex-wrap items-center gap-2">
-                    <div className="relative min-w-[180px] flex-1">
+                <div className="mb-3 flex flex-col gap-2">
+                    <div className="flex items-center gap-2">
+                    <div className="relative min-w-0 flex-1">
                         <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground" />
                         <input
                             value={query}
                             onChange={(e) => setQuery(e.target.value)}
                             onFocus={() => setWantIndex(true)}
-                            placeholder="Titre, artiste ou paroles…"
+                            placeholder="Chercher"
                             aria-label="Chercher dans le répertoire (titre, artiste ou paroles)"
-                            className="h-8 w-full rounded-lg border border-white/10 bg-white/[0.04] pl-8 pr-7 text-sm text-cream outline-none transition-[border-color,box-shadow] placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/40"
+                            className="surface-control h-9 w-full rounded-lg pl-8 pr-7 text-sm text-cream outline-none transition-[border-color,box-shadow] placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/40"
                         />
                         {query && (
                             <button type="button" onClick={() => setQuery('')} className="absolute right-1.5 top-1/2 flex h-5 w-5 -translate-y-1/2 items-center justify-center rounded text-muted-foreground hover:text-cream" aria-label="Effacer le filtre">
@@ -437,17 +439,34 @@ export default function RepertoirePanel({
                         )}
                     </div>
 
+                    <label className="relative flex shrink-0 items-center">
+                        <ArrowDownAZ className="pointer-events-none absolute left-2 h-3.5 w-3.5 text-muted-foreground" />
+                        <select
+                            value={sort}
+                            onChange={(e) => setSort(e.target.value)}
+                            aria-label="Trier le répertoire"
+                            className="surface-control h-9 appearance-none rounded-lg pl-7 pr-3 text-xs font-medium text-cream outline-none focus-visible:border-ring"
+                        >
+                            {SORTS.filter((s) => v2 || s.id !== 'status').map((s) => <option key={s.id} value={s.id}>{s.label}</option>)}
+                        </select>
+                    </label>
+                    </div>
+
+                    {/* sur téléphone, la rangée défile au lieu de casser les mots */}
+                    <div className="-mx-5 flex items-center gap-2 overflow-x-auto px-5 [scrollbar-width:none] empty:hidden">
                     {v2 && (
-                        <div className="flex h-8 items-center gap-0.5 rounded-lg border border-white/10 bg-white/[0.03] p-0.5" role="group" aria-label="Filtrer par statut">
+                        <div className="surface-control relative flex h-9 shrink-0 items-center rounded-lg p-[3px]" ref={slideRef} role="group" aria-label="Filtrer par statut">
+                            <span className="pointer-events-none absolute inset-y-[3px] left-0 rounded-md bg-white/[0.12] transition-[transform,width] duration-200 ease-out motion-reduce:transition-none" style={slideStyle} aria-hidden="true" />
                             {[{ value: 'all', short: 'Tous', color: null }, ...STATUSES].map((s) => (
                                 <button
                                     key={s.value}
                                     type="button"
                                     onClick={() => setFilter(s.value)}
                                     aria-pressed={filter === s.value}
+                                    data-current={filter === s.value}
                                     className={cn(
-                                        'flex h-7 items-center gap-1.5 rounded-md px-2 text-[11px] font-semibold transition-colors',
-                                        filter === s.value ? 'bg-white/[0.1] text-cream' : 'text-muted-foreground hover:text-cream'
+                                        'relative flex h-full items-center gap-1 whitespace-nowrap rounded-md px-1.5 text-xs sm:gap-1.5 sm:px-2.5 font-medium transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/60',
+                                        filter === s.value ? 'text-cream' : 'text-muted-foreground hover:text-cream'
                                     )}
                                 >
                                     {s.color && <span className="h-1.5 w-1.5 rounded-full" style={{ backgroundColor: s.color }} />}
@@ -465,8 +484,8 @@ export default function RepertoirePanel({
                             aria-pressed={onlyNoChords}
                             title="Morceaux sans grille d'accords : à écrire pour les guitaristes"
                             className={cn(
-                                'flex h-8 items-center gap-1.5 rounded-lg border px-2.5 text-[11px] font-semibold transition-colors',
-                                onlyNoChords ? 'border-signal/50 bg-signal/15 text-cream' : 'border-white/10 bg-white/[0.03] text-muted-foreground hover:text-cream'
+                                'surface-control flex h-9 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg px-2.5 text-xs font-medium transition-colors duration-150',
+                                onlyNoChords ? 'border-signal/60 text-signal' : 'text-muted-foreground hover:text-cream'
                             )}
                         >
                             <Guitar className="h-3.5 w-3.5" />
@@ -474,18 +493,7 @@ export default function RepertoirePanel({
                             <span className="font-mono text-[10px] text-muted-foreground">{noChords}</span>
                         </button>
                     )}
-
-                    <label className="relative flex h-8 items-center">
-                        <ArrowDownAZ className="pointer-events-none absolute left-2 h-3.5 w-3.5 text-muted-foreground" />
-                        <select
-                            value={sort}
-                            onChange={(e) => setSort(e.target.value)}
-                            aria-label="Trier le répertoire"
-                            className="h-8 appearance-none rounded-lg border border-white/10 bg-white/[0.04] pl-7 pr-3 text-[11px] font-semibold text-cream outline-none focus-visible:border-ring"
-                        >
-                            {SORTS.filter((s) => v2 || s.id !== 'status').map((s) => <option key={s.id} value={s.id}>{s.label}</option>)}
-                        </select>
-                    </label>
+                    </div>
                 </div>
             )}
 

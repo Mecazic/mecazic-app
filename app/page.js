@@ -13,7 +13,7 @@ export default function Home() {
     return (
       <div className="flex min-h-dvh flex-col items-center justify-center gap-3 bg-console">
         <Loader2 className="h-8 w-8 animate-spin text-signal" />
-        <p className="font-mono text-sm text-muted-foreground">Chargement de Mecazic…</p>
+        <p className="text-sm text-muted-foreground">Chargement de Mecazic…</p>
       </div>
     );
   }

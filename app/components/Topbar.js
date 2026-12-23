@@ -4,15 +4,18 @@ import { useState, useEffect, useRef } from 'react';
 import { useRouter } from 'next/navigation';
 import { supabase } from '@/lib/supabase';
 import { useAuth } from '@/app/contexts/AuthContext';
-import { Search, Mic2, Music } from 'lucide-react';
+import { Search, Mic2, Music, LogOut } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import Avatar from './Avatar';
-import { BorderBeam } from 'border-beam';
+import {
+    DropdownMenu, DropdownMenuTrigger, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator,
+} from '@/app/components/ui/dropdown-menu';
 
-const days3 = ['DIM', 'LUN', 'MAR', 'MER', 'JEU', 'VEN', 'SAM'];
+const days3 = ['dim.', 'lun.', 'mar.', 'mer.', 'jeu.', 'ven.', 'sam.'];
+const months = ['janvier', 'février', 'mars', 'avril', 'mai', 'juin', 'juillet', 'août', 'septembre', 'octobre', 'novembre', 'décembre'];
 
 export default function Topbar() {
-    const { profile } = useAuth();
+    const { profile, signOut } = useAuth();
     const router = useRouter();
     const [query, setQuery] = useState('');
     const [results, setResults] = useState(null);
@@ -38,10 +41,10 @@ export default function Topbar() {
         return () => window.removeEventListener('keydown', onKey);
     }, []);
 
-    // Horloge timecode (touche console)
+    // Date et heure, à la minute
     useEffect(() => {
         setNow(new Date());
-        const t = setInterval(() => setNow(new Date()), 1000);
+        const t = setInterval(() => setNow(new Date()), 10000);
         return () => clearInterval(t);
     }, []);
 
@@ -111,29 +114,21 @@ export default function Topbar() {
     );
 
     const clock = now
-        ? `${days3[now.getDay()]} ${String(now.getDate()).padStart(2, '0')}.${String(now.getMonth() + 1).padStart(2, '0')} · ${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}:${String(now.getSeconds()).padStart(2, '0')}`
+        ? `${days3[now.getDay()]} ${now.getDate()} ${months[now.getMonth()]}, ${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`
         : '';
 
+    // Barre pleine : la page défile dessous sans se voir autour de la recherche.
     // z-40 : au-dessus de la réglette horaire du calendrier (sticky z-30),
     // qui sinon recouvre la recherche au scroll. Reste sous les modales (z-50).
     return (
-        <div className="pointer-events-none sticky top-0 z-40 -mx-4 mb-6 flex items-center gap-4 bg-gradient-to-b from-console via-console/70 to-transparent px-4 pb-6 pt-4 md:-mx-8 md:px-8">
+        <div className="sticky top-0 z-40 -mx-4 mb-6 flex h-16 items-center gap-4 border-b border-white/[0.07] bg-console px-4 md:-mx-8 md:px-8">
             <div
-                className="pointer-events-auto relative w-full max-w-xl"
+                className="relative w-full max-w-xl"
                 // Ne ferme le menu que si le focus SORT du bloc recherche — permet
                 // d'atteindre les résultats au clavier (Tab) comme à la souris.
                 onBlur={(e) => { if (!e.currentTarget.contains(e.relatedTarget)) setOpen(false); }}
             >
-                <Search className="pointer-events-none absolute left-3.5 top-1/2 z-10 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
-                {/* Le wrapper BorderBeam pose overflow:hidden : le verre (ombre
-                    portée) et l'état focus vivent donc sur LUI, pas sur l'input,
-                    sinon ils seraient clipés. */}
-                <BorderBeam
-                    size="md"
-                    colorVariant="sunset"
-                    borderRadius={9999}
-                    className="glass-float rounded-full transition-[border-color,box-shadow] focus-within:border-signal/60 focus-within:ring-2 focus-within:ring-signal/30"
-                >
+                <Search className="pointer-events-none absolute left-3 top-1/2 z-10 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
                     <input
                         ref={inputRef}
                         type="text"
@@ -148,9 +143,8 @@ export default function Topbar() {
                         onChange={(e) => { setQuery(e.target.value); setOpen(true); }}
                         onFocus={() => setOpen(true)}
                         onKeyDown={onKeyDown}
-                        className="w-full rounded-full bg-transparent py-2.5 pl-10 pr-4 text-sm text-cream outline-none placeholder:text-muted-foreground md:pr-16"
+                        className="surface-control h-10 w-full truncate rounded-lg pl-9 pr-4 text-base text-cream outline-none transition-[border-color,box-shadow] duration-150 placeholder:text-muted-foreground focus-visible:border-signal/60 focus-visible:ring-[3px] focus-visible:ring-signal/20 md:pr-16 md:text-sm"
                     />
-                </BorderBeam>
                 {!query && (
                     <kbd className="pointer-events-none absolute right-3.5 top-1/2 hidden -translate-y-1/2 rounded border border-white/15 px-1.5 font-mono text-[10px] text-muted-foreground md:block" aria-hidden="true">
                         Ctrl K
@@ -158,7 +152,7 @@ export default function Topbar() {
                 )}
 
                 {open && query.trim().length >= 2 && (
-                    <div id="topbar-results" role="listbox" className="glass-float absolute left-0 right-0 top-[calc(100%+10px)] z-50 max-h-[420px] overflow-y-auto rounded-xl animate-in fade-in slide-in-from-top-1 duration-150">
+                    <div id="topbar-results" role="listbox" className="surface-pop absolute left-0 right-0 top-[calc(100%+6px)] z-50 max-h-[min(420px,70dvh)] overflow-y-auto overscroll-contain rounded-xl animate-in fade-in duration-100">
                         {searching && !results && (
                             <div className="p-4 text-center text-sm text-muted-foreground">Recherche…</div>
                         )}
@@ -169,11 +163,11 @@ export default function Topbar() {
 
                         {results?.groups.length > 0 && (
                             <div className="border-b border-border py-2 last:border-b-0">
-                                <div className="px-3 py-1 text-[10px] font-medium uppercase tracking-[0.15em] text-muted-foreground">Groupes</div>
+                                <div className="px-3 py-1 text-xs font-medium text-muted-foreground">Groupes</div>
                                 {results.groups.map((g) => (
                                     <button key={g.id} id={`tb-g${g.id}`} role="option" aria-selected={indexOf(`g${g.id}`) === active} type="button" onMouseEnter={() => setActive(indexOf(`g${g.id}`))} onClick={() => go(`/groups/${g.id}`)} className={rowClass(`g${g.id}`)}>
                                         <span className="h-2.5 w-2.5 shrink-0 rounded-full" style={{ backgroundColor: g.color }} />
-                                        <span className="text-sm font-semibold text-cream">{g.name}</span>
+                                        <span className="max-w-[65%] shrink-0 truncate text-sm font-medium text-cream">{g.name}</span>
                                         <span className="truncate text-xs text-muted-foreground">{g.description}</span>
                                     </button>
                                 ))}
@@ -182,11 +176,11 @@ export default function Topbar() {
 
                         {results?.concerts.length > 0 && (
                             <div className="border-b border-border py-2 last:border-b-0">
-                                <div className="px-3 py-1 text-[10px] font-medium uppercase tracking-[0.15em] text-muted-foreground">Concerts</div>
+                                <div className="px-3 py-1 text-xs font-medium text-muted-foreground">Concerts</div>
                                 {results.concerts.map((c) => (
                                     <button key={c.id} id={`tb-c${c.id}`} role="option" aria-selected={indexOf(`c${c.id}`) === active} type="button" onMouseEnter={() => setActive(indexOf(`c${c.id}`))} onClick={() => go(`/concerts?c=${c.id}`)} className={rowClass(`c${c.id}`)}>
                                         <Mic2 className="h-4 w-4 shrink-0 text-muted-foreground" />
-                                        <span className="text-sm font-semibold text-cream">{c.name}</span>
+                                        <span className="max-w-[65%] shrink-0 truncate text-sm font-medium text-cream">{c.name}</span>
                                         <span className="truncate text-xs text-muted-foreground">{c.location}</span>
                                     </button>
                                 ))}
@@ -195,11 +189,11 @@ export default function Topbar() {
 
                         {results?.songs.length > 0 && (
                             <div className="border-b border-border py-2 last:border-b-0">
-                                <div className="px-3 py-1 text-[10px] font-medium uppercase tracking-[0.15em] text-muted-foreground">Morceaux</div>
+                                <div className="px-3 py-1 text-xs font-medium text-muted-foreground">Morceaux</div>
                                 {results.songs.map((s) => (
                                     <button key={s.id} id={`tb-s${s.id}`} role="option" aria-selected={indexOf(`s${s.id}`) === active} type="button" onMouseEnter={() => setActive(indexOf(`s${s.id}`))} onClick={() => go(`/groups/${s.group_id}?song=${s.id}`)} className={rowClass(`s${s.id}`)}>
                                         <Music className="h-4 w-4 shrink-0 text-muted-foreground" />
-                                        <span className="text-sm font-semibold text-cream">{s.title}</span>
+                                        <span className="max-w-[65%] shrink-0 truncate text-sm font-medium text-cream">{s.title}</span>
                                         <span className="truncate text-xs text-muted-foreground">{s.artist}{s.groups?.name ? ` · ${s.groups.name}` : ''}</span>
                                     </button>
                                 ))}
@@ -210,8 +204,28 @@ export default function Topbar() {
             </div>
 
             <div className="ml-auto flex items-center gap-4">
-                <span className="hidden font-mono text-xs tabular-nums tracking-wide text-muted-foreground sm:inline">{clock}</span>
-                {profile && <Avatar name={profile.username} size={34} />}
+                <span className="hidden whitespace-nowrap text-sm tabular-nums text-muted-foreground lg:inline">{clock}</span>
+                {profile && (
+                    // téléphone : le compte est ici (sur ordinateur, il est en bas de la barre latérale)
+                    <DropdownMenu>
+                        <DropdownMenuTrigger className="rounded-full outline-none focus-visible:ring-2 focus-visible:ring-ring/60 md:hidden" aria-label="Mon compte">
+                            <Avatar name={profile.username} size={36} />
+                        </DropdownMenuTrigger>
+                        <DropdownMenuContent align="end" sideOffset={8} className="w-60">
+                            <DropdownMenuLabel>
+                                <span className="block truncate text-cream">{profile.username}</span>
+                                <span className="block truncate text-xs font-normal text-muted-foreground">
+                                    {profile.groups?.length > 0 ? profile.groups.map((g) => g.name).join(', ') : 'Sans groupe'}
+                                </span>
+                            </DropdownMenuLabel>
+                            <DropdownMenuSeparator />
+                            <DropdownMenuItem onSelect={signOut} className="h-10">
+                                <LogOut />
+                                Se déconnecter
+                            </DropdownMenuItem>
+                        </DropdownMenuContent>
+                    </DropdownMenu>
+                )}
             </div>
         </div>
     );

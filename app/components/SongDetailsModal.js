@@ -28,6 +28,7 @@ import { chordName, parseSheet, transposeKey, soundingKey } from '@/lib/chords';
 import { updateSong, deleteSong, useCover, useKeyName } from '@/lib/repertoire';
 import { chordsPage, readPasted } from '@/lib/chordsource';
 import { cn } from '@/lib/utils';
+import { useSlider } from '@/lib/motion';
 
 const TABS = [
     { id: 'sheet', label: 'Accords & paroles', short: 'Grille', icon: FileText },
@@ -80,6 +81,7 @@ export default function SongDetailsModal({
 }) {
     const [song, setSong] = useState(initialSong);
     const [tab, setTab] = useState('sheet');
+    const [slideRef, slideStyle] = useSlider(tab);
     const [editing, setEditing] = useState(false);
     const [draft, setDraft] = useState(initialSong?.lyrics || '');
     const [savingLyrics, setSavingLyrics] = useState(false);
@@ -282,7 +284,7 @@ export default function SongDetailsModal({
         if (ok) { setEditingYt(false); setYtDraft(''); }
     };
 
-    const labelClass = 'text-[11px] font-medium uppercase tracking-wider text-muted-foreground';
+    const labelClass = 'text-xs font-medium text-muted-foreground';
     const metaChip = 'inline-flex h-6 items-center gap-1 rounded-md border border-white/10 bg-white/[0.04] px-2 font-mono text-[11px] text-muted-foreground';
     const linkBtn = 'flex items-center justify-between gap-3 rounded-xl border border-white/10 bg-white/[0.03] px-4 py-3 text-sm transition-colors hover:border-white/20 hover:bg-white/[0.06]';
 
@@ -292,16 +294,11 @@ export default function SongDetailsModal({
             {/* mobile : toute la fiche défile (l'en-tête s'efface) ; desktop : seule la grille défile */}
             <DialogContent className="flex h-[92dvh] flex-col gap-0 overflow-y-auto overscroll-contain p-0 sm:h-[min(860px,90dvh)] short:h-[calc(100dvh-1rem)] short:max-h-none sm:max-w-4xl sm:overflow-hidden">
                 {/* ---- En-tête */}
-                <DialogHeader className="relative shrink-0 gap-0 p-5 pb-0 pr-12 short:pt-3.5 text-left">
-                    <div
-                        className="pointer-events-none absolute -left-10 -top-16 h-48 w-72 rounded-full opacity-40 blur-3xl"
-                        style={{ background: accent }}
-                        aria-hidden="true"
-                    />
-                    <div className="relative flex flex-wrap items-start gap-x-4 gap-y-3">
-                        <div className="h-[72px] w-[72px] short:h-[60px] short:w-[60px] shrink-0 overflow-hidden rounded-xl border border-white/10 bg-panel shadow-xl">
+                <DialogHeader className="relative shrink-0 gap-0 p-5 pb-0 short:pt-3.5 text-left">
+                    <div className="relative flex flex-wrap items-start gap-x-4 gap-y-3 pr-8">
+                        <div className="h-[72px] w-[72px] short:h-[60px] short:w-[60px] shrink-0 overflow-hidden rounded-lg bg-panel">
                             {cover ? (
-                                <img src={cover} alt="" className="h-full w-full object-cover animate-in fade-in duration-500" />
+                                <img src={cover} alt="" className="h-full w-full object-cover animate-in fade-in duration-200" />
                             ) : (
                                 <div className="flex h-full w-full items-center justify-center" style={{ color: accent }}>
                                     <Music className="h-7 w-7" />
@@ -350,8 +347,7 @@ export default function SongDetailsModal({
                                 {song.capo ? <span className={cn(metaChip, 'text-signal')}>Capo {song.capo}</span> : null}
                             </div>
                         </div>
-                        <div className="relative flex w-full flex-wrap items-center gap-2 sm:w-auto sm:flex-col sm:items-end">
-                            <div className="flex gap-2">
+                        <div className="relative flex w-full flex-wrap items-center gap-2 sm:w-auto sm:flex-nowrap">
                             <Button
                                 size="sm"
                                 onClick={() => onStage?.(song)}
@@ -379,17 +375,16 @@ export default function SongDetailsModal({
                                     {linkCopied ? <Check className="h-3.5 w-3.5 text-chart-3 animate-in zoom-in-50 duration-200" /> : <Link2 className="h-3.5 w-3.5" />}
                                 </Button>
                             )}
-                            </div>
                             {canDelete && (
                                 <Button
                                     variant="ghost"
-                                    size="sm"
+                                    size="icon-sm"
                                     onClick={handleDelete}
-                                    className="ml-auto text-muted-foreground hover:bg-vu/10 hover:text-vu sm:-mr-2 sm:ml-0"
+                                    className="text-muted-foreground hover:bg-vu/10 hover:text-vu max-sm:ml-auto"
                                     aria-label="Supprimer du répertoire"
+                                    title="Supprimer du répertoire"
                                 >
                                     <Trash2 className="h-3.5 w-3.5" />
-                                    <span className="hidden sm:inline">Supprimer</span>
                                 </Button>
                             )}
                         </div>
@@ -397,7 +392,7 @@ export default function SongDetailsModal({
                     </div>
 
                     {/* Onglets */}
-                    <div role="tablist" aria-label="Sections du morceau" className="relative mt-3 short:mt-1.5 flex gap-1 border-b border-white/10">
+                    <div role="tablist" aria-label="Sections du morceau" ref={slideRef} className="relative -mx-5 mt-3 short:mt-1.5 flex gap-1 border-b border-white/10 px-2">
                         {TABS.map((t) => {
                             const Icon = t.icon;
                             const selected = tab === t.id;
@@ -408,6 +403,7 @@ export default function SongDetailsModal({
                                     role="tab"
                                     id={`song-tab-${t.id}`}
                                     aria-selected={selected}
+                                    data-current={selected}
                                     aria-controls={`song-panel-${t.id}`}
                                     onClick={() => setTab(t.id)}
                                     className={cn(
@@ -418,15 +414,10 @@ export default function SongDetailsModal({
                                     <Icon className="h-3.5 w-3.5" />
                                     <span className="sm:hidden">{t.short}</span>
                                     <span className="hidden sm:inline">{t.label}</span>
-                                    <span
-                                        className={cn(
-                                            'absolute inset-x-2 -bottom-px h-0.5 origin-center rounded-full bg-signal transition-transform duration-300',
-                                            selected ? 'scale-x-100' : 'scale-x-0'
-                                        )}
-                                    />
                                 </button>
                             );
                         })}
+                        <span className="pointer-events-none absolute -bottom-px left-0 h-0.5 rounded-full bg-signal transition-[transform,width] duration-200 ease-out motion-reduce:transition-none" style={slideStyle} aria-hidden="true" />
                     </div>
                 </DialogHeader>
 
@@ -437,7 +428,7 @@ export default function SongDetailsModal({
                     id={`song-panel-${tab}`}
                     aria-labelledby={`song-tab-${tab}`}
                     className={cn(
-                        'flex-1 shrink-0 p-5 short:py-3 animate-in fade-in slide-in-from-bottom-1 duration-200 sm:min-h-0 sm:shrink',
+                        'flex-1 shrink-0 p-5 short:py-3 animate-in fade-in duration-150 sm:min-h-0 sm:shrink',
                         sheetFills ? 'flex flex-col sm:overflow-hidden' : 'sm:overflow-y-auto'
                     )}
                 >

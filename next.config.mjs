@@ -1,6 +1,7 @@
 /** @type {import('next').NextConfig} */
 const nextConfig = {
-  /* config options here */
+  // pastille de développement : elle couvrait l'avatar et le menu du téléphone
+  devIndicators: false,
 };
 
 export default nextConfig;

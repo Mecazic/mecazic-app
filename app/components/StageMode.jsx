@@ -154,10 +154,8 @@ export default function StageMode({ songs, index, onIndexChange, onClose, transp
             aria-label={`Mode scène — ${song.title}`}
             className="fixed inset-0 z-[48] flex flex-col bg-console text-foreground animate-in fade-in duration-200"
         >
-            <div className="console-fx pointer-events-none absolute inset-0" aria-hidden="true" />
-
             {/* En-tête */}
-            <header className="relative z-10 flex items-center gap-2 border-b sm:gap-3 border-white/10 bg-black/30 px-3 py-2.5 backdrop-blur-xl sm:px-5">
+            <header className="relative z-10 flex items-center gap-2 border-b sm:gap-3 border-white/10 bg-charcoal px-3 py-2.5 sm:px-5">
                 <button type="button" onClick={onClose} className={navBtn} aria-label="Quitter le mode scène" title="Quitter (Échap)">
                     <X className="h-5 w-5" />
                 </button>
@@ -187,7 +185,7 @@ export default function StageMode({ songs, index, onIndexChange, onClose, transp
                     <button
                         type="button"
                         onClick={() => play({ videoId: vid, title: song.title, artist: song.artist })}
-                        className={cn(navBtn, 'w-auto gap-2 px-3', isCurrent && 'border-signal/40 text-signal')}
+                        className={cn(navBtn, 'w-auto gap-2 px-3 sm:w-auto', isCurrent && 'border-signal/40 text-signal')}
                         title="Écouter en jouant (mini-lecteur)"
                     >
                         <Play className="h-4 w-4" />
@@ -216,7 +214,7 @@ export default function StageMode({ songs, index, onIndexChange, onClose, transp
             </header>
 
             {showKeys && (
-                <div className="glass absolute right-4 top-16 z-20 w-64 rounded-xl p-4 text-xs animate-in fade-in zoom-in-95 duration-150">
+                <div className="surface-pop absolute right-4 top-16 z-20 max-h-[calc(100dvh-5rem)] w-80 origin-top-right overflow-y-auto rounded-xl p-4 text-xs animate-in fade-in zoom-in-[0.97] duration-150">
                     <div className="mb-2 font-semibold text-cream">Raccourcis</div>
                     {[
                         ['Espace', 'Défilement auto'],
@@ -230,9 +228,9 @@ export default function StageMode({ songs, index, onIndexChange, onClose, transp
                         ['R', 'Refrain suivant'],
                         ['Échap', 'Quitter'],
                     ].map(([k, v]) => (
-                        <div key={k} className="flex items-center justify-between py-1 text-muted-foreground">
+                        <div key={k} className="flex items-center justify-between gap-4 py-1 text-muted-foreground">
                             <span>{v}</span>
-                            <kbd className="rounded border border-white/15 bg-white/[0.06] px-1.5 py-0.5 font-mono text-[10px] text-cream">{k}</kbd>
+                            <kbd className="shrink-0 whitespace-nowrap rounded border border-white/15 bg-white/[0.06] px-1.5 py-0.5 font-mono text-[10px] text-cream">{k}</kbd>
                         </div>
                     ))}
                     <p className="mt-2 text-[11px] leading-relaxed text-muted-foreground/80">Une pédale tourne-page Bluetooth marche aussi, en mode flèches ou pages.</p>
@@ -246,9 +244,9 @@ export default function StageMode({ songs, index, onIndexChange, onClose, transp
                 onTouchEnd={onSwipeEnd}
                 className={cn(
                     // pan-y : le navigateur garde le défilement vertical et le zoom, le geste horizontal est pour nous
-                    'relative z-10 flex min-h-0 flex-1 flex-col touch-pan-y touch-pinch-zoom animate-in fade-in duration-300',
-                    dir > 0 && 'slide-in-from-right-6',
-                    dir < 0 && 'slide-in-from-left-6',
+                    'relative z-10 flex min-h-0 flex-1 flex-col touch-pan-y touch-pinch-zoom animate-in fade-in duration-200',
+                    dir > 0 && 'slide-in-from-right-4',
+                    dir < 0 && 'slide-in-from-left-4',
                     current && 'pb-16'
                 )}
             >

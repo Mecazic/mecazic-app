@@ -14,7 +14,7 @@ import LoginPage from '@/app/login/LoginPage';
 import ConcertDetail from '@/app/components/ConcertDetail';
 import ConcertModal from '@/app/components/ConcertModal';
 import { cn } from '@/lib/utils';
-import { Mic2, Plus, MapPin, Users, Clock, Pencil, Trash2, Loader2 } from 'lucide-react';
+import { Mic2, Plus, MapPin, Pencil, Trash2, Loader2 } from 'lucide-react';
 import { Button } from '@/app/components/ui/button';
 import { useConfirm } from '@/app/components/ui/confirm-dialog';
 
@@ -206,19 +206,18 @@ function ConcertsView() {
                 key={concert.id}
                 data-row
                 className={cn(
-                    'group glass relative flex gap-4 rounded-xl p-5 transition-[translate,box-shadow,opacity] hover:-translate-y-0.5 hover:shadow-xl focus-within:-translate-y-0.5 focus-within:shadow-xl',
+                    'group surface relative flex gap-4 rounded-xl p-5 transition-[border-color,opacity] duration-150 hover:border-white/20',
                     past && 'opacity-60 hover:opacity-90 focus-within:opacity-90'
                 )}
             >
                 {/* Bloc date */}
                 <div className={cn(
-                    'flex h-14 w-14 shrink-0 flex-col items-center justify-center rounded-md border',
-                    past ? 'border-border bg-panel' : 'border-signal/30 bg-signal/15'
+                    'flex h-14 w-14 shrink-0 flex-col items-center justify-center rounded-lg bg-panel'
                 )}>
-                    <span className={cn('font-mono text-xl font-extrabold leading-none', past ? 'text-cream' : 'text-signal')}>
+                    <span className={cn('text-xl font-bold leading-none tabular-nums', past ? 'text-cream' : 'text-signal')}>
                         {d.getDate()}
                     </span>
-                    <span className="mt-0.5 text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">
+                    <span className="mt-1 text-xs leading-none text-muted-foreground">
                         {monthNames[d.getMonth()]}
                     </span>
                 </div>
@@ -228,7 +227,7 @@ function ConcertsView() {
                     {/* Lien étendu : le titre est un vrai bouton (clavier OK) dont la
                         zone cliquable couvre toute la carte via ::after ; les actions
                         repassent au-dessus avec z-10. */}
-                    <h3 className={cn('truncate font-display text-base font-bold text-cream', !past && (isAdmin ? 'max-md:pr-[4.5rem]' : 'max-md:pr-9'))}>
+                    <h3 className={"font-display text-base font-bold leading-snug text-cream"}>
                         <button
                             type="button"
                             onClick={() => openConcert(concert)}
@@ -261,39 +260,29 @@ function ConcertsView() {
                                 {dayNames[d.getDay()]} · {soon}
                             </span>
                         )}
-                        <span className="flex items-center gap-1">
-                            <Users className="h-3 w-3" />{sets.length} groupe{sets.length !== 1 ? 's' : ''}
-                        </span>
-                        <span className="flex items-center gap-1">
-                            <Clock className="h-3 w-3" />{getTotalDuration(sets)} min
-                        </span>
+                        {sets.length > 0 ? (
+                            <span className="flex items-center gap-1.5">
+                                <span className="flex gap-0.5" aria-hidden="true">
+                                    {sets.map((s) => <span key={s.id} className="h-2 w-2 rounded-full" style={{ backgroundColor: s.groups?.color || '#666' }} />)}
+                                </span>
+                                {sets.length} groupe{sets.length !== 1 ? 's' : ''}, {getTotalDuration(sets)} min
+                            </span>
+                        ) : !past && <span>Programme à faire</span>}
                     </div>
-                    {!past && sets.length > 0 && (
-                        <div className="mt-2 flex gap-1">
-                            {sets.map(s => (
-                                <span
-                                    key={s.id}
-                                    className="h-2.5 w-2.5 shrink-0 rounded-full"
-                                    style={{ backgroundColor: s.groups?.color || '#666' }}
-                                    title={s.groups?.name}
-                                />
-                            ))}
-                        </div>
-                    )}
                 </div>
 
-                {/* Actions — visibles au survol, au focus clavier et sur tactile */}
+                {/* Actions — dans le flux : elles ne passent jamais sur le titre */}
                 {!past && (
-                    <div className="absolute right-3 top-3 z-10 flex gap-1 opacity-0 transition-opacity group-hover:opacity-100 focus-within:opacity-100 max-md:opacity-100">
+                    <div className="relative z-10 -mr-2 -mt-1.5 flex shrink-0 self-start">
                         <button
-                            className="flex h-8 w-8 items-center justify-center rounded-md bg-panel text-muted-foreground transition-colors hover:text-cream focus-visible:ring-2 focus-visible:ring-ring/60"
+                            className="flex h-8 w-8 items-center justify-center rounded-lg text-muted-foreground transition-colors hover:bg-white/[0.06] hover:text-cream focus-visible:ring-2 focus-visible:ring-ring/60"
                             onClick={() => { setEditConcert(concert); setShowCreateModal(true); }}
                             title="Modifier"
                             aria-label={`Modifier le concert ${concert.name}`}
                         ><Pencil className="h-3.5 w-3.5" /></button>
                         {isAdmin && (
                             <button
-                                className="flex h-8 w-8 items-center justify-center rounded-md bg-panel text-muted-foreground transition-colors hover:text-vu focus-visible:ring-2 focus-visible:ring-ring/60"
+                                className="flex h-8 w-8 items-center justify-center rounded-lg text-muted-foreground transition-colors hover:bg-white/[0.06] hover:text-vu focus-visible:ring-2 focus-visible:ring-ring/60"
                                 onClick={(e) => handleDelete(concert.id, e.currentTarget.closest('[data-row]'))}
                                 title="Supprimer"
                                 aria-label={`Supprimer le concert ${concert.name}`}
@@ -317,9 +306,9 @@ function ConcertsView() {
                     profile={profile}
                 />
             ) : (
-                <div className="animate-in fade-in slide-in-from-bottom-1 duration-300">
+                <div className="animate-in fade-in duration-200">
                     <div className="mb-6 flex flex-wrap items-center justify-between gap-3">
-                        <h1 className="flex items-center gap-2.5 font-caps text-2xl font-extrabold uppercase tracking-normal text-cream">
+                        <h1 className="flex items-center gap-2.5 font-caps text-3xl uppercase tracking-normal text-cream">
                             <Mic2 className="h-6 w-6 text-signal" />
                             Concerts
                         </h1>
@@ -345,8 +334,7 @@ function ConcertsView() {
                         <>
                             {upcomingConcerts.length > 0 && (
                                 <div className="mb-10">
-                                    <h2 className="mb-4 flex items-center gap-2 text-sm font-bold uppercase tracking-wider text-cream">
-                                        <span className="h-2.5 w-2.5 rounded-full bg-chart-3 shadow-[0_0_8px_var(--chart-3)]" />
+                                    <h2 className="mb-3 font-display text-base font-semibold text-cream">
                                         À venir
                                     </h2>
                                     <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
@@ -359,8 +347,7 @@ function ConcertsView() {
 
                             {pastConcerts.length > 0 && (
                                 <div className="mb-10">
-                                    <h2 className="mb-4 flex items-center gap-2 text-sm font-bold uppercase tracking-wider text-cream">
-                                        <span className="h-2.5 w-2.5 rounded-full bg-muted-foreground" />
+                                    <h2 className="mb-3 font-display text-base font-semibold text-cream">
                                         Passés
                                     </h2>
                                     <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">

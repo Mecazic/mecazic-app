@@ -171,7 +171,7 @@ export default function AddRepertoireSongModal({ groupId, existingSongs = [], in
         }
     };
 
-    const labelClass = 'font-medium text-[11px] uppercase tracking-wider text-muted-foreground';
+    const labelClass = 'text-xs font-medium text-muted-foreground';
     const showSearch = !picked && !manual;
 
     return (

@@ -5,6 +5,7 @@ import { XIcon } from "lucide-react"
 import { Dialog as DialogPrimitive } from "radix-ui"
 
 import { cn } from "@/lib/utils"
+import { useGhostOut } from "@/lib/motion"
 import { Button } from "@/app/components/ui/button"
 
 function Dialog({
@@ -35,11 +36,13 @@ function DialogOverlay({
   className,
   ...props
 }) {
+  const ghost = useGhostOut();
   return (
     <DialogPrimitive.Overlay
+      ref={ghost}
       data-slot="dialog-overlay"
       className={cn(
-        "fixed inset-0 z-50 bg-black/40 backdrop-blur-sm data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:animate-in data-[state=open]:fade-in-0",
+        "fixed inset-0 z-50 bg-black/65 duration-200 data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:animate-in data-[state=open]:fade-in-0",
         className
       )}
       {...props} />
@@ -52,16 +55,28 @@ function DialogContent({
   showCloseButton = true,
   ...props
 }) {
+  const ghost = useGhostOut();
   return (
     <DialogPortal data-slot="dialog-portal">
       <DialogOverlay />
       <DialogPrimitive.Content
+        ref={ghost}
         data-slot="dialog-content"
         // Nos modales décrivent leur contenu dans le corps, pas via
         // DialogDescription — sans ceci Radix log un warning à chaque ouverture.
         aria-describedby={undefined}
+        // Premier élément = champ : on y va directement. Sinon le focus va à la
+        // fenêtre, pas au premier bouton (qui s'ouvrait entouré sans raison).
+        onOpenAutoFocus={(e) => {
+          const box = e.currentTarget;
+          const first = box?.querySelector('input:not([type=hidden]):not([type=file]), textarea, select, button, a[href]');
+          if (first && !first.matches('input, textarea, select')) {
+            e.preventDefault();
+            box.focus({ preventScroll: true });
+          }
+        }}
         className={cn(
-          "glass fixed top-[50%] left-[50%] z-50 grid max-h-[calc(100dvh-2rem)] w-full max-w-[calc(100%-2rem)] overflow-y-auto overscroll-contain *:min-w-0 translate-x-[-50%] translate-y-[-50%] gap-4 rounded-2xl p-6 duration-200 outline-none data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=closed]:zoom-out-95 data-[state=open]:animate-in data-[state=open]:fade-in-0 data-[state=open]:zoom-in-95 sm:max-w-lg",
+          "surface-raised fixed top-[50%] left-[50%] z-50 grid max-h-[calc(100dvh-2rem)] w-full max-w-[calc(100%-2rem)] overflow-y-auto overscroll-contain *:min-w-0 translate-x-[-50%] translate-y-[-50%] gap-4 rounded-2xl p-6 duration-200 ease-out max-sm:top-auto max-sm:bottom-0 max-sm:max-w-full max-sm:translate-y-0 max-sm:rounded-b-none max-sm:border-x-0 max-sm:border-b-0 max-sm:data-[state=open]:slide-in-from-bottom-10 outline-none data-[state=closed]:animate-out data-[state=closed]:fade-out-0 sm:data-[state=closed]:zoom-out-[0.97] data-[state=open]:animate-in data-[state=open]:fade-in-0 sm:data-[state=open]:zoom-in-[0.97] sm:max-w-lg",
           className
         )}
         {...props}>
@@ -86,7 +101,7 @@ function DialogHeader({
   return (
     <div
       data-slot="dialog-header"
-      className={cn("flex flex-col gap-2 text-center sm:text-left", className)}
+      className={cn("flex flex-col gap-2 pr-6 text-left", className)}
       {...props} />
   );
 }

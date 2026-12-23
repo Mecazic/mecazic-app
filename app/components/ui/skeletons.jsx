@@ -10,7 +10,7 @@ export function ConcertListSkeleton({ count = 4 }) {
             <div className={`${block} mb-3 h-4 w-24`} />
             <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
                 {Array.from({ length: count }, (_, i) => (
-                    <div key={i} className="glass flex gap-4 rounded-xl p-5" style={{ opacity: 1 - i * 0.18 }}>
+                    <div key={i} className="surface flex gap-4 rounded-xl p-5" style={{ opacity: 1 - i * 0.18 }}>
                         <div className={`${block} h-14 w-14 shrink-0`} />
                         <div className="flex flex-1 flex-col gap-2">
                             <div className={`${block} h-4 w-2/3`} />
@@ -29,7 +29,7 @@ export function GroupGridSkeleton({ count = 6 }) {
     return (
         <div aria-busy="true" aria-label="Chargement des groupes" className="grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-3">
             {Array.from({ length: count }, (_, i) => (
-                <div key={i} className="glass flex flex-col gap-4 rounded-xl p-5" style={{ opacity: 1 - i * 0.12 }}>
+                <div key={i} className="surface flex flex-col gap-4 rounded-xl p-5" style={{ opacity: 1 - i * 0.12 }}>
                     <div className="flex items-center gap-3">
                         <div className={`${block} h-10 w-10 rounded-lg`} />
                         <div className="flex flex-1 flex-col gap-1.5">
@@ -51,7 +51,7 @@ export function GroupGridSkeleton({ count = 6 }) {
 // Programme d'un concert : frise + cartes de passage
 export function ProgrammeSkeleton({ count = 3 }) {
     return (
-        <div aria-busy="true" aria-label="Chargement du programme" className="glass rounded-xl p-6">
+        <div aria-busy="true" aria-label="Chargement du programme" className="surface rounded-xl p-6">
             <div className="mb-6 flex items-center justify-between">
                 <div className={`${block} h-5 w-28`} />
                 <div className={`${block} h-8 w-36`} />

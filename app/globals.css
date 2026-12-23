@@ -26,8 +26,8 @@
 
   /* Palette de marque */
   --console: #0E0E10;
-  --charcoal: #1A1714;
-  --panel: #221E18;
+  --charcoal: #131211;
+  --panel: #252321;
   --signal: #FFAA2B;
   --vu: #E8431F;
   --cream: #ECE7DE;
@@ -35,21 +35,21 @@
   /* Tokens semantiques shadcn (le dark console est le defaut) */
   --background: #0E0E10;
   --foreground: #ECE7DE;
-  --card: #16130F;
+  --card: #191816;
   --card-foreground: #ECE7DE;
-  --popover: #221E18;
+  --popover: #2B2927;
   --popover-foreground: #ECE7DE;
   --primary: #FFAA2B;
-  --primary-foreground: #16130F;
-  --secondary: #221E18;
+  --primary-foreground: #191816;
+  --secondary: #2F2D2A;
   --secondary-foreground: #ECE7DE;
-  --muted: #221E18;
-  --muted-foreground: #9A9085;
-  --accent: #2A251D;
-  --accent-foreground: #FFAA2B;
+  --muted: #252321;
+  --muted-foreground: #A29B92;
+  --accent: #35322F;
+  --accent-foreground: #ECE7DE;
   --destructive: #E8431F;
   --destructive-foreground: #ECE7DE;
-  --border: #2A2620;
+  --border: #2E2C29;
   /* translucide : les champs et boutons « outline » restent visibles sur le verre */
   --input: rgba(255, 255, 255, 0.14);
   --ring: #FFAA2B;
@@ -141,7 +141,7 @@ html {
 }
 
 ::-webkit-scrollbar-thumb {
-  background: var(--panel);
+  background: #3A3734;
   border-radius: 9999px;
 }
 
@@ -150,227 +150,56 @@ html {
 }
 
 /* ============================================================
-   MATIÈRE CONSOLE — profondeur, lueur, grain de rack
-   Couche transverse : tue la platitude sur toutes les surfaces.
+   SURFACES — trois niveaux OPAQUES, du fond vers le premier plan.
+   Plus une surface est proche, plus elle est claire. Jamais de
+   transparence : aucun mot ne doit se lire à travers une fenêtre.
+     .surface         carte posée sur la page
+     .surface-raised  fenêtre (dialog, confirmation)
+     .surface-pop     menu, résultats de recherche, barre flottante
    ============================================================ */
-
-/* Fond du shell : halos de couleur (ambre + bleu/violet) pour que le verre
-   dépoli ait de quoi diffuser, + vignette + grain. Overlay fixe DERRIÈRE le
-   contenu (voir AppShell). */
-.console-fx {
-  background:
-    radial-gradient(62% 52% at 14% -6%, color-mix(in srgb, var(--signal) 24%, transparent), transparent 56%),
-    radial-gradient(58% 52% at 104% 104%, color-mix(in srgb, #4A9DD6 22%, transparent), transparent 56%),
-    radial-gradient(52% 46% at 90% 4%, color-mix(in srgb, #C77DFF 16%, transparent), transparent 58%),
-    radial-gradient(48% 44% at -4% 84%, color-mix(in srgb, #5BB98C 14%, transparent), transparent 58%),
-    radial-gradient(130% 130% at 50% 42%, transparent 46%, rgba(0, 0, 0, 0.5) 100%);
+.surface {
+  background-color: var(--card);
+  border: 1px solid rgba(255, 255, 255, 0.075);
 }
-.console-fx::after {
-  content: "";
-  position: absolute;
-  inset: 0;
-  pointer-events: none;
-  opacity: 0.04;
-  mix-blend-mode: overlay;
-  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='120' height='120'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
-  background-size: 160px 160px;
+.surface-raised {
+  background-color: #211F1D;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  box-shadow: 0 24px 64px -16px rgba(0, 0, 0, 0.7);
 }
-
-/* Panneau de rack : décolle du fond (filet de lumière en haut + ombre portée). */
-.rack {
-  box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.045),
-    0 1px 2px rgba(0, 0, 0, 0.45),
-    0 20px 44px -26px rgba(0, 0, 0, 0.75);
+.surface-pop {
+  background-color: var(--popover);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  box-shadow: 0 12px 32px -8px rgba(0, 0, 0, 0.65);
+}
+.surface-rail {
+  background-color: var(--charcoal);
+}
+/* Petite commande neutre (flèches, « Aujourd'hui », recherche) */
+.surface-control {
+  background-color: rgba(255, 255, 255, 0.045);
+  border: 1px solid rgba(255, 255, 255, 0.1);
 }
 
-/* Verre dépoli « visionOS » : frost lumineux qui flotte au-dessus du fond.
-   Tint blanc léger + gros flou + saturation = le verre prend la couleur des
-   halos derrière. Filet de lumière vif en haut pour l'arête d'acrylique. */
-.glass {
-  background-color: rgba(255, 255, 255, 0.05);
-  background-image: linear-gradient(157deg, rgba(255, 255, 255, 0.1), rgba(255, 255, 255, 0.012) 62%);
-  --glass-backdrop: blur(32px) saturate(1.8);
-  backdrop-filter: var(--glass-backdrop);
-  border: 1px solid rgba(255, 255, 255, 0.14);
-  box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.25),
-    inset 0 0 0 1px rgba(255, 255, 255, 0.02),
-    0 24px 56px -22px rgba(0, 0, 0, 0.78);
-}
-
-/* Variante « flottante » intense : barre de recherche qui plane au-dessus du
-   contenu — plus de flou + de saturation, arête plus vive, ombre portée marquée
-   pour l'effet de lévitation. */
-.glass-float {
-  background-color: rgba(255, 255, 255, 0.08);
-  background-image: linear-gradient(157deg, rgba(255, 255, 255, 0.18), rgba(255, 255, 255, 0.02) 58%);
-  --glass-backdrop: blur(44px) saturate(2.1);
-  backdrop-filter: var(--glass-backdrop);
-  border: 1px solid rgba(255, 255, 255, 0.22);
-  box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.4),
-    inset 0 0 0 1px rgba(255, 255, 255, 0.03),
-    0 16px 40px -12px rgba(0, 0, 0, 0.9);
-}
-
-/* Commande translucide (flèches, « Aujourd'hui »…) : pas de contour plein,
-   juste le verre dépoli — arête de lumière + fine bordure qui restent visibles
-   même sur fond noir. Ombre légère adaptée aux petits boutons. */
-.glass-control {
-  background-color: rgba(255, 255, 255, 0.05);
-  background-image: linear-gradient(157deg, rgba(255, 255, 255, 0.13), rgba(255, 255, 255, 0.012) 60%);
-  --glass-backdrop: blur(20px) saturate(1.8);
-  backdrop-filter: var(--glass-backdrop);
-  border: 1px solid rgba(255, 255, 255, 0.16);
-  box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.22),
-    0 6px 16px -8px rgba(0, 0, 0, 0.7);
-}
-
-/* Rail / grandes surfaces : frost un peu plus dense pour la tenue. */
-.glass-rail {
-  background-color: color-mix(in srgb, var(--charcoal) 52%, transparent);
-  background-image: linear-gradient(180deg, rgba(255, 255, 255, 0.06), rgba(255, 255, 255, 0.01));
-  --glass-backdrop: blur(34px) saturate(1.6);
-  backdrop-filter: var(--glass-backdrop);
-  box-shadow:
-    inset -1px 0 0 rgba(255, 255, 255, 0.06),
-    inset 0 1px 0 rgba(255, 255, 255, 0.1);
-}
-
-/* Verre « profond » pour les surfaces denses (calendrier) : frost sombre qui
-   garde le contenu lisible tout en restant clairement vitré. */
-.glass-deep {
-  background-color: color-mix(in srgb, var(--console) 48%, transparent);
-  --glass-backdrop: blur(26px) saturate(1.5);
-  backdrop-filter: var(--glass-backdrop);
-  border: 1px solid rgba(255, 255, 255, 0.11);
-  box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.14),
-    0 24px 56px -22px rgba(0, 0, 0, 0.78);
-}
-
-/* Élément « allumé » : halo ambre comme une LED de signal. */
-.signal-glow {
-  box-shadow:
-    0 0 0 1px color-mix(in srgb, var(--signal) 38%, transparent),
-    0 0 16px -3px color-mix(in srgb, var(--signal) 55%, transparent);
-}
-
-/* ------------------------------------------------------------------
-   Border beam (paquet npm 'border-beam', Jakub Antalik, MIT) — monté sur
-   la barre de recherche dans Topbar.js. Le paquet génère son propre CSS ;
-   seul le respect de prefers-reduced-motion pour les types rotate est
-   laissé au consommateur (cf. son README) : on fige le faisceau.
-   ------------------------------------------------------------------ */
-@media (prefers-reduced-motion: reduce) {
-  [data-beam],
-  [data-beam]::before,
-  [data-beam]::after,
-  [data-beam] [data-beam-bloom] {
-    animation: none !important;
-  }
-}
-
-/* Réglette timecode (colonne d'heures du multipiste) : scribble strip. */
-.ruler {
-  background: linear-gradient(90deg, var(--panel), color-mix(in srgb, var(--panel) 88%, #000));
-  box-shadow: inset -1px 0 0 rgba(0, 0, 0, 0.4);
-}
-
-/* Texture waveform pour les clips de réservation (barres audio). */
-.clip-wave {
-  background-image: repeating-linear-gradient(
-    90deg,
-    color-mix(in srgb, var(--cream) 22%, transparent) 0 1px,
-    transparent 1px 5px
-  );
-  mask-image: linear-gradient(90deg, transparent, #000 8%, #000 92%, transparent);
-}
-
-/* Créneau LIBRE (réservable) : teinte émeraude discrète AU REPOS — « libre » se lit
-   par la couleur sans avoir à survoler. Au survol la piste s'arme : ambre signal +
-   LED (halo externe, même idiome que .signal-glow). */
+/* Calendrier : libre = clair et cliquable, passé = éteint. C'est la luminosité
+   qui le dit, donc lisible aussi en daltonisme. */
 .slot-free {
-  background-color: color-mix(in srgb, var(--chart-3) 7%, transparent);
-  transition: background-color 0.16s ease, box-shadow 0.16s ease;
+  transition: background-color 0.12s ease;
 }
 .slot-free:hover {
-  background-color: color-mix(in srgb, var(--signal) 13%, transparent);
-  box-shadow:
-    inset 0 0 0 1px color-mix(in srgb, var(--signal) 34%, transparent),
-    0 0 14px -4px color-mix(in srgb, var(--signal) 55%, transparent);
+  background-color: color-mix(in srgb, var(--signal) 14%, transparent);
 }
-
-/* Créneau NON réservable (passé) : piste « mutée » de la console — fond plat, le plus
-   sombre des trois états, + fin tell horizontal (rime avec .ruler / .clip-wave, pas de
-   barber-pole cliché). C'est la LUMINOSITÉ (pas la teinte) qui le lit comme fermé,
-   donc lisible aussi en daltonisme. */
 .slot-blocked {
-  background-color: rgba(0, 0, 0, 0.5);
-  background-image: repeating-linear-gradient(
-    90deg,
-    color-mix(in srgb, var(--cream) 5%, transparent) 0 1px,
-    transparent 1px 6px
-  );
+  background-color: rgba(0, 0, 0, 0.28);
 }
 
-/* ============================================================
-   HALO SPOTLIGHT — le halo de couleur des cartes de groupe suit
-   « un peu » le curseur. --mx/--my sont ENREGISTRÉES en @property
-   pour que leur transition soit réellement interpolée : une custom
-   prop non enregistrée change de façon discrète (le halo sauterait),
-   ici elle glisse. Amortissement spatial (0.42) posé en JS, lissage
-   temporel (~0.2 s de traîne) posé ici.
-   ============================================================ */
-@property --mx {
-  syntax: '<percentage>';
-  inherits: false;
-  initial-value: 50%;
-}
-@property --my {
-  syntax: '<percentage>';
-  inherits: false;
-  initial-value: 50%;
-}
-
-.halo-spot {
-  transition:
-    --mx 200ms cubic-bezier(0.22, 1, 0.36, 1),
-    --my 200ms cubic-bezier(0.22, 1, 0.36, 1),
-    opacity 300ms ease;
-}
-/* will-change seulement pendant l'interaction (pas en permanence sur chaque carte). */
-.group:hover .halo-spot {
-  will-change: --mx, --my;
-}
-
-/* Accessibilité : pas de déplacement si motion réduit (le JS court-circuite
-   déjà — ceinture + bretelles côté CSS). */
+/* Mouvement réduit demandé par l'appareil : plus d'animation d'entrée. */
 @media (prefers-reduced-motion: reduce) {
-  .halo-spot {
-    transition: opacity 300ms ease;
-    --mx: 50% !important;
-    --my: 50% !important;
-  }
-  /* Neutralise les animations d'entrée tw-animate-css (slide de semaine du
-     calendrier, montage du panneau, révélation des clips) pour les utilisateurs
-     qui réduisent le mouvement — WCAG 2.3.3. Les micro-transitions utiles
-     (survol, active:scale) restent, ce ne sont pas des animations d'entrée. */
-  .animate-in {
+  .animate-in,
+  .animate-pulse {
     animation: none !important;
   }
   html {
     scroll-behavior: auto;
-  }
-}
-
-/* Écrans sans hover (tactile) : aucun mousemove → halo centré, jamais coincé. */
-@media (hover: none) {
-  .halo-spot {
-    --mx: 50% !important;
-    --my: 50% !important;
   }
 }
 
