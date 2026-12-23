@@ -772,7 +772,7 @@ export default function ChordSheet({
                     <div className="mx-auto max-w-5xl">{grid}</div>
                 </div>
                 {/* commandes posées sous les paroles : elles n'en cachent aucune */}
-                <div className="shrink-0 border-t border-white/10 bg-charcoal px-3 pt-2 pb-[calc(0.5rem+env(safe-area-inset-bottom))]">
+                <div className="shrink-0 border-t border-white/10 bg-white/[0.04] px-3 pt-2 pb-[calc(0.5rem+env(safe-area-inset-bottom))]">
                     {toolbar}
                 </div>
             </div>

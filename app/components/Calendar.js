@@ -261,9 +261,9 @@ export default function Calendar() {
                     )}
                 >
                     {/* Coin de la réglette (sticky : reste visible au scroll mobile) */}
-                    <div className="sticky left-0 top-0 z-30 border-b border-r border-border bg-card" />
+                    <div className="sticky left-0 top-0 z-30 border-b border-r border-border surface-head" />
                     {days.map((day, i) => (
-                        <div key={i} className={'sticky top-0 z-[25] border-b border-border bg-card px-1 py-2 text-center'}>
+                        <div key={i} className={'sticky top-0 z-[25] border-b border-border surface-head px-1 py-2 text-center'}>
                             <div className={cn('text-xs', isToday(day) ? 'font-medium text-signal' : 'text-muted-foreground')}>
                                 {dayNames[i]}
                             </div>
@@ -276,7 +276,7 @@ export default function Calendar() {
                     {/* Lignes horaires */}
                     {hours.map((hour) => (
                         <Fragment key={hour}>
-                            <div className="sticky left-0 z-[22] flex min-h-[60px] items-start justify-end border-r border-border bg-card px-2 pt-1 text-xs tabular-nums text-muted-foreground">
+                            <div className="sticky left-0 z-[22] flex min-h-[60px] items-start justify-end border-r border-border surface-head px-2 pt-1 text-xs tabular-nums text-muted-foreground">
                                 {String(hour).padStart(2, '0')}:00
                             </div>
                             {days.map((day, dayIdx) => {

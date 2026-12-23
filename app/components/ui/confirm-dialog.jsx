@@ -19,7 +19,7 @@ function ConfirmDialogUI({ state, onResolve }) {
     return (
         <AlertDialogPrimitive.Root open onOpenChange={(o) => !o && onResolve(false)}>
             <AlertDialogPrimitive.Portal>
-                <AlertDialogPrimitive.Overlay ref={overlayGhost} className="fixed inset-0 z-50 bg-black/65 duration-150 data-[state=open]:animate-in data-[state=open]:fade-in-0" />
+                <AlertDialogPrimitive.Overlay ref={overlayGhost} className="fixed inset-0 z-50 bg-black/50 duration-150 data-[state=open]:animate-in data-[state=open]:fade-in-0" />
                 <AlertDialogPrimitive.Content ref={ghost} className="surface-raised fixed left-[50%] top-[50%] z-50 grid w-full max-w-[calc(100%-2rem)] translate-x-[-50%] translate-y-[-50%] gap-4 rounded-2xl p-6 outline-none duration-200 data-[state=open]:animate-in data-[state=open]:fade-in-0 data-[state=open]:zoom-in-[0.97] sm:max-w-md">
                     <AlertDialogPrimitive.Title className="font-display text-lg font-semibold leading-snug text-cream">
                         {/* le « ? » ne part jamais seul à la ligne */}

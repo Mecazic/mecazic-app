@@ -154,8 +154,10 @@ export default function StageMode({ songs, index, onIndexChange, onClose, transp
             aria-label={`Mode scène — ${song.title}`}
             className="fixed inset-0 z-[48] flex flex-col bg-console text-foreground animate-in fade-in duration-200"
         >
+            <div className="console-fx pointer-events-none absolute inset-0 opacity-70" aria-hidden="true" />
+
             {/* En-tête */}
-            <header className="relative z-10 flex items-center gap-2 border-b sm:gap-3 border-white/10 bg-charcoal px-3 py-2.5 sm:px-5">
+            <header className="relative z-10 flex items-center gap-2 border-b sm:gap-3 border-white/10 bg-white/[0.04] px-3 py-2.5 sm:px-5">
                 <button type="button" onClick={onClose} className={navBtn} aria-label="Quitter le mode scène" title="Quitter (Échap)">
                     <X className="h-5 w-5" />
                 </button>

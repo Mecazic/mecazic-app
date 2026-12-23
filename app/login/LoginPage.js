@@ -56,6 +56,7 @@ export default function LoginPage() {
 
     return (
         <div className="relative flex min-h-dvh items-center justify-center bg-console px-4 py-10">
+            <div className="console-fx pointer-events-none fixed inset-0" aria-hidden="true" />
             <div className="relative z-10 w-full max-w-sm">
                 {/* Marque : témoin VU + nom */}
                 <div className="mb-8 flex flex-col items-center text-center">

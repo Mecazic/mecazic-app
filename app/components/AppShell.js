@@ -12,6 +12,8 @@ export default function AppShell({ children }) {
     const { current } = usePlayer(); // lecteur ouvert : la page garde sa place en bas
     return (
         <div className="relative min-h-dvh bg-console text-foreground">
+            {/* halos de couleur fixes : c'est ce que le verre laisse passer */}
+            <div className="console-fx pointer-events-none fixed inset-0" aria-hidden="true" />
             <Sidebar />
             <main className={cn('relative min-h-dvh px-4 md:ml-[240px] md:px-8', current ? 'pb-40 md:pb-28' : 'pb-24 md:pb-10')}>
                 <Topbar />

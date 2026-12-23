@@ -451,7 +451,7 @@ export default function ConcertDetail({ concert, onBack, onRefresh, groups, user
                                         {/* Contenu */}
                                         <div className="min-w-0 flex-1 pb-4">
                                             <div
-                                                className="cursor-pointer rounded-lg bg-panel p-3.5 transition-colors duration-150 hover:bg-[#2A2826] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/60"
+                                                className="cursor-pointer rounded-lg bg-panel p-3.5 transition-colors duration-150 hover:bg-white/[0.08] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/60"
                                                 onClick={() => setExpandedSet(isExpanded ? null : set.id)}
                                                 onKeyDown={(e) => {
                                                     if ((e.key === 'Enter' || e.key === ' ') && e.target === e.currentTarget) {
