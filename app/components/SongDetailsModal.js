@@ -267,16 +267,16 @@ export default function SongDetailsModal({
         <Dialog open onOpenChange={(o) => !o && onClose()}>
             {/* hauteur fixe : la fiche ne « saute » pas quand on change d'onglet */}
             {/* mobile : toute la fiche défile (l'en-tête s'efface) ; desktop : seule la grille défile */}
-            <DialogContent className="flex h-[92dvh] flex-col gap-0 overflow-y-auto overscroll-contain p-0 sm:h-[min(860px,90dvh)] sm:max-w-4xl sm:overflow-hidden">
+            <DialogContent className="flex h-[92dvh] flex-col gap-0 overflow-y-auto overscroll-contain p-0 sm:h-[min(860px,90dvh)] short:h-[calc(100dvh-1rem)] short:max-h-none sm:max-w-4xl sm:overflow-hidden">
                 {/* ---- En-tête */}
-                <DialogHeader className="relative shrink-0 gap-0 p-5 pb-0 pr-12 text-left">
+                <DialogHeader className="relative shrink-0 gap-0 p-5 pb-0 pr-12 short:pt-3.5 text-left">
                     <div
                         className="pointer-events-none absolute -left-10 -top-16 h-48 w-72 rounded-full opacity-40 blur-3xl"
                         style={{ background: accent }}
                         aria-hidden="true"
                     />
                     <div className="relative flex flex-wrap items-start gap-x-4 gap-y-3">
-                        <div className="h-[72px] w-[72px] shrink-0 overflow-hidden rounded-xl border border-white/10 bg-panel shadow-xl">
+                        <div className="h-[72px] w-[72px] short:h-[60px] short:w-[60px] shrink-0 overflow-hidden rounded-xl border border-white/10 bg-panel shadow-xl">
                             {cover ? (
                                 <img src={cover} alt="" className="h-full w-full object-cover animate-in fade-in duration-500" />
                             ) : (
@@ -293,7 +293,7 @@ export default function SongDetailsModal({
                                 {song.artist || 'Composition du groupe'}
                                 {song.album ? <span className="text-muted-foreground/70"> · {song.album}</span> : null}
                             </div>
-                            <div className="mt-2 flex flex-wrap items-center gap-1.5">
+                            <div className="mt-2 short:mt-1 flex flex-wrap items-center gap-1.5">
                                 {v2 && (
                                     <StatusPill
                                         value={song.status}
@@ -374,7 +374,7 @@ export default function SongDetailsModal({
                     </div>
 
                     {/* Onglets */}
-                    <div role="tablist" aria-label="Sections du morceau" className="relative mt-3 flex gap-1 border-b border-white/10">
+                    <div role="tablist" aria-label="Sections du morceau" className="relative mt-3 short:mt-1.5 flex gap-1 border-b border-white/10">
                         {TABS.map((t) => {
                             const Icon = t.icon;
                             const selected = tab === t.id;
@@ -414,7 +414,7 @@ export default function SongDetailsModal({
                     id={`song-panel-${tab}`}
                     aria-labelledby={`song-tab-${tab}`}
                     className={cn(
-                        'flex-1 shrink-0 p-5 animate-in fade-in slide-in-from-bottom-1 duration-200 sm:min-h-0 sm:shrink',
+                        'flex-1 shrink-0 p-5 short:py-3 animate-in fade-in slide-in-from-bottom-1 duration-200 sm:min-h-0 sm:shrink',
                         sheetFills ? 'flex flex-col sm:overflow-hidden' : 'sm:overflow-y-auto'
                     )}
                 >

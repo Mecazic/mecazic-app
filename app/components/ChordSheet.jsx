@@ -13,7 +13,7 @@
 // - `stage` : mode scène plein écran (gros texte, barre en bas, raccourcis)
 
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Minus, Plus, RotateCcw, Play, Pause, Save, Check, Loader2, Grid3x3, Printer, AudioLines, Copy, X } from 'lucide-react';
+import { Minus, Plus, RotateCcw, Play, Pause, Save, Check, Loader2, Grid3x3, Printer, AudioLines, Copy, X, SlidersHorizontal } from 'lucide-react';
 import { usePlayerOptional } from '@/app/contexts/PlayerContext';
 import { findSyncedLyrics } from '@/lib/music';
 import { alignLyrics, usableAlignment, indexAt } from '@/lib/lyricsync';
@@ -31,7 +31,7 @@ const RATES = [0.5, 0.75, 1, 1.25, 1.5, 2, 2.5];
 
 function Pill({ children, className }) {
     return (
-        <div className={cn('flex h-9 shrink-0 items-center gap-0.5 rounded-lg border border-white/10 bg-white/[0.04] p-1', className)}>
+        <div className={cn('flex h-9 shrink-0 items-center gap-0.5 pointer-coarse:h-11 rounded-lg border border-white/10 bg-white/[0.04] p-1', className)}>
             {children}
         </div>
     );
@@ -46,7 +46,7 @@ function IconBtn({ label, onClick, children, active, disabled }) {
             title={label}
             disabled={disabled}
             className={cn(
-                'flex h-7 min-w-7 items-center justify-center rounded-md px-1.5 text-muted-foreground transition-colors hover:bg-white/[0.07] hover:text-cream focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/60 disabled:pointer-events-none disabled:opacity-40',
+                'flex h-7 min-w-7 pointer-coarse:h-9 pointer-coarse:min-w-9 items-center justify-center rounded-md px-1.5 text-muted-foreground transition-colors hover:bg-white/[0.07] hover:text-cream focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/60 disabled:pointer-events-none disabled:opacity-40',
                 active && 'bg-signal/15 text-signal hover:bg-signal/20 hover:text-signal'
             )}
         >
@@ -102,6 +102,7 @@ export default function ChordSheet({
     const [lyricsOnly, setLyricsOnly] = useLocalState('sheet:lyricsOnly', false);
     const [simple, setSimple] = useLocalState('sheet:simple', false); // accords simplifiés (débutants)
     const [latinPref, setLatinPref] = useLocalState('sheet:latin', null); // Do Ré Mi ; null = comme la grille est écrite
+    const [showTools, setShowTools] = useLocalState('sheet:tools', false); // réglages dépliés (écran bas, téléphone)
     const [showDiagrams, setShowDiagrams] = useLocalState('sheet:diagrams', false);
     const [instrument, setInstrument] = useLocalState('sheet:instrument', 'guitar'); // guitar | piano | bass | ukulele
     const [scrolling, setScrolling] = useState(false);
@@ -442,6 +443,10 @@ export default function ChordSheet({
         : stepLabel;
 
     // ------------------------------------------------------------------ barre d'outils
+    // Écran bas ou téléphone : taille, métronome, capo et copie se replient
+    // derrière « Réglages », pour laisser la place aux paroles.
+    const folded = !stage && (showTools ? 'tight:animate-in tight:fade-in tight:duration-200' : 'tight:hidden');
+    const foldedActive = totalCapo > 0 || metro.running;
     const toolbar = (
         <div
             className={cn(
@@ -491,7 +496,7 @@ export default function ChordSheet({
                 </Pill>
             )}
 
-            <Pill>
+            <Pill className={cn(folded)}>
                 <IconBtn label="Texte plus petit" onClick={() => setSizeIdx((i) => Math.max(0, i - 1))} disabled={sizeIdx <= 0}>
                     <span className="text-[11px] font-bold">A</span>
                 </IconBtn>
@@ -582,7 +587,7 @@ export default function ChordSheet({
                 )}
             </Pill>
 
-            <Pill className={cn(metro.running && 'border-signal/40')}>
+            <Pill className={cn(metro.running && 'border-signal/40', folded)}>
                 <IconBtn
                     label={metro.running ? 'Arrêter le métronome' : `Métronome (${tempo} BPM)${bpm ? '' : ' — tempo non renseigné, 100 par défaut'}`}
                     onClick={metro.toggle}
@@ -618,7 +623,7 @@ export default function ChordSheet({
             </Pill>
 
             {showChords ? (
-                <Pill className={cn(totalCapo > 0 && 'border-signal/30')}>
+                <Pill className={cn(totalCapo > 0 && 'border-signal/30', folded)}>
                     <IconBtn label="Capo une case plus bas" onClick={() => setCapoShift((n) => n - 1)} disabled={totalCapo <= 0}>
                         <Minus className="h-3 w-3" />
                     </IconBtn>
@@ -654,7 +659,26 @@ export default function ChordSheet({
             ) : null}
 
             {!stage && (
-                <Pill className="ml-auto">
+                <button
+                    type="button"
+                    onClick={() => setShowTools((v) => !v)}
+                    aria-expanded={showTools}
+                    title="Taille du texte, métronome, capo, copie et impression"
+                    className={cn(
+                        'relative hidden h-9 shrink-0 items-center gap-1.5 rounded-lg border border-white/10 px-2.5 text-[11px] font-semibold transition-colors tight:flex pointer-coarse:h-11',
+                        showTools ? 'bg-white/[0.1] text-cream' : 'bg-white/[0.04] text-muted-foreground hover:text-cream'
+                    )}
+                >
+                    <SlidersHorizontal className="h-3.5 w-3.5" />
+                    Réglages
+                    {foldedActive && !showTools && (
+                        <span className="h-1.5 w-1.5 rounded-full bg-signal" title={totalCapo > 0 ? `Capo ${totalCapo}` : 'Métronome en marche'} />
+                    )}
+                </button>
+            )}
+
+            {!stage && (
+                <Pill className={cn('ml-auto', folded)}>
                     <IconBtn
                         label={copied === 'ok' ? 'Grille copiée' : copied === 'error' ? 'Copie impossible ici' : 'Copier la grille en texte, telle qu\'affichée (WhatsApp, Discord, notes)'}
                         onClick={copySheet}
@@ -777,7 +801,7 @@ export default function ChordSheet({
                             onClick={() => setShowDiagrams((v) => !v)}
                             aria-expanded={showDiagrams}
                             className={cn(
-                                'ml-1 flex h-6 items-center gap-1 rounded-md px-2 text-[11px] font-semibold transition-colors',
+                                'ml-1 flex h-6 pointer-coarse:h-9 items-center gap-1 rounded-md px-2 text-[11px] font-semibold transition-colors',
                                 showDiagrams ? 'bg-signal/15 text-signal' : 'text-muted-foreground hover:bg-white/[0.06] hover:text-cream'
                             )}
                             title="Doigtés des accords du morceau (guitare, piano, basse ou ukulélé)"
@@ -786,7 +810,7 @@ export default function ChordSheet({
                             Diagrammes
                         </button>
                         {showDiagrams && (
-                            <div className="flex h-6 items-center rounded-md border border-white/10 p-0.5 animate-in fade-in duration-200" role="radiogroup" aria-label="Instrument des diagrammes">
+                            <div className="flex h-6 pointer-coarse:h-9 items-center rounded-md border border-white/10 p-0.5 animate-in fade-in duration-200" role="radiogroup" aria-label="Instrument des diagrammes">
                                 {[['guitar', 'Guitare'], ['piano', 'Piano'], ['bass', 'Basse'], ['ukulele', 'Ukulélé']].map(([v, label]) => (
                                     <button
                                         key={v}
@@ -795,7 +819,7 @@ export default function ChordSheet({
                                         aria-checked={instrument === v}
                                         onClick={() => setInstrument(v)}
                                         className={cn(
-                                            'h-full rounded px-1.5 text-[11px] font-semibold transition-colors',
+                                            'h-full rounded px-1.5 pointer-coarse:px-2.5 text-[11px] font-semibold transition-colors',
                                             instrument === v ? 'bg-white/[0.1] text-cream' : 'text-muted-foreground hover:text-cream'
                                         )}
                                     >

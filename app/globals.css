@@ -12,6 +12,9 @@
    composants shadcn suivent la classe, pas le thème du système. Sans ça, sur un
    PC en thème clair, les boutons « outline » gardaient une bordure blanche. */
 @custom-variant dark (&:where(.dark, .dark *));
+/* écran bas (portable 768p) ; tight : écran bas ou téléphone → outils repliés */
+@custom-variant short { @media (max-height: 760px) and (min-width: 640px) { @slot; } }
+@custom-variant tight { @media (max-height: 760px), (max-width: 639px) { @slot; } }
 
 /* ============================================================
    CONSOLE / MULTITRACK — design tokens
