@@ -15,6 +15,7 @@ import { SafeImg } from '@/app/components/ui/safe-img';
 import { localDay } from '@/lib/when';
 import { GroupGridSkeleton } from '@/app/components/ui/skeletons';
 import { readCache, writeCache } from '@/lib/pagecache';
+import { isCreator, deleteGroup, deleteGroupPrompt } from '@/lib/groups';
 
 const GROUP_COLORS = [
     { color: '#8B5CF6', label: 'Violet' },
@@ -43,7 +44,6 @@ function GroupsView() {
     useEffect(() => {
         if (!loading) writeCache(cacheKey, { members: groupMembers, reservations: groupReservations });
     }, [cacheKey, loading, groupMembers, groupReservations]);
-    const isAdmin = profile?.role === 'admin';
     const { confirm, notice, confirmUi } = useConfirm();
 
     // Create group state
@@ -258,29 +258,13 @@ function GroupsView() {
     };
 
     const handleDeleteGroup = async (groupId, groupName) => {
-        const ok = await confirm({
-            title: `Supprimer ${groupName || 'ce groupe'} ?`,
-            description: 'Le groupe, ses membres, son répertoire et toutes ses réservations seront définitivement supprimés.',
-            actionLabel: 'Supprimer définitivement',
-            destructive: true,
-        });
-        if (!ok) return;
-
-        try {
-            const { error } = await supabase.from('groups').delete().eq('id', groupId);
-            if (error) {
-                console.error('Erreur suppression groupe:', error);
-                await notice({ title: 'La suppression a échoué', description: error.message });
-                return;
-            }
-
-            await fetchProfile(user.id);
-            await fetchGroups();
-            await fetchData();
-        } catch (err) {
-            console.error('Exception handleDeleteGroup:', err);
-            await notice({ title: 'La suppression a échoué', description: 'Erreur inattendue — réessaie.' });
+        if (!(await confirm(deleteGroupPrompt(groupName)))) return;
+        const failure = await deleteGroup(groupId).catch(() => 'Erreur inattendue — réessaie.');
+        if (failure) {
+            await notice({ title: 'La suppression a échoué', description: failure });
+            return;
         }
+        await Promise.all([fetchProfile(user.id), fetchGroups()]);
     };
 
     if (authLoading) {
@@ -516,7 +500,7 @@ function GroupsView() {
                                         </Button>
                                     )}
 
-                                    {isAdmin && (
+                                    {isCreator(group, user) && (
                                         <Button
                                             variant="ghost"
                                             size="icon-sm"

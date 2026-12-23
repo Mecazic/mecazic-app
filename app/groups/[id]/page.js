@@ -17,7 +17,7 @@ import StageMode from '@/app/components/StageMode';
 import { cn } from '@/lib/utils';
 import {
     Music, Users, CalendarDays, Pencil, ArrowLeft, Loader2, AlertTriangle, Mic2, ChevronRight, CalendarPlus, WifiOff, RotateCw,
-    Copy, Check, Maximize2,
+    Copy, Check, Maximize2, Trash2,
 } from 'lucide-react';
 import { reservationsIcs, downloadIcs } from '@/lib/ics';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/app/components/ui/dialog';
@@ -32,6 +32,7 @@ import { readiness, rehearsalPlan, rehearsalText, rehearsalSectionLabel } from '
 import { formatDuration } from '@/lib/music';
 import { localDay } from '@/lib/when';
 import { collapseOut } from '@/lib/motion';
+import { isCreator, deleteGroup, deleteGroupPrompt } from '@/lib/groups';
 
 const GROUP_COLORS = [
     { color: '#8B5CF6', label: 'Violet' },
@@ -286,6 +287,17 @@ function GroupView() {
         }
     };
 
+    const handleDeleteGroup = async () => {
+        if (!(await confirm(deleteGroupPrompt(group?.name)))) return;
+        const failure = await deleteGroup(id).catch(() => 'Erreur inattendue — réessaie.');
+        if (failure) {
+            await notice({ title: 'La suppression a échoué', description: failure });
+            return;
+        }
+        await Promise.all([fetchProfile(user.id), fetchGroups()]);
+        router.replace('/groups'); // la page de ce groupe n'existe plus
+    };
+
     const openEdit = () => {
         setEditName(group.name);
         setEditDesc(group.description || '');
@@ -493,6 +505,18 @@ function GroupView() {
                                         onClick={handleJoin}
                                     >
                                         Rejoindre ce groupe
+                                    </Button>
+                                )}
+                                {isCreator(group, user) && (
+                                    <Button
+                                        variant="ghost"
+                                        size="icon"
+                                        className="text-muted-foreground hover:bg-vu/10 hover:text-vu"
+                                        onClick={handleDeleteGroup}
+                                        title="Supprimer définitivement le groupe"
+                                        aria-label={`Supprimer définitivement le groupe ${group.name}`}
+                                    >
+                                        <Trash2 className="h-4 w-4" />
                                     </Button>
                                 )}
                             </div>
