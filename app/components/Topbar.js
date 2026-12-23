@@ -118,11 +118,11 @@ export default function Topbar() {
         ? `${days3[now.getDay()]} ${now.getDate()} ${months[now.getMonth()]}, ${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`
         : '';
 
-    // Barre en verre dépoli : la page défile dessous sans qu'on puisse la lire.
+    // Pas de bloc ni de trait : un dégradé flou, la page s'efface en passant dessous.
     // z-40 : au-dessus de la réglette horaire du calendrier (sticky z-30),
     // qui sinon recouvre la recherche au scroll. Reste sous les modales (z-50).
     return (
-        <div className="sticky top-0 z-40 -mx-4 mb-6 flex h-16 items-center gap-4 surface-bar border-b border-white/[0.09] px-4 md:-mx-8 md:px-8">
+        <div className="sticky top-0 z-40 -mx-4 mb-6 flex h-16 items-center gap-4 surface-bar px-4 md:-mx-8 md:px-8">
             <div
                 className="relative w-full max-w-xl"
                 // Ne ferme le menu que si le focus SORT du bloc recherche — permet

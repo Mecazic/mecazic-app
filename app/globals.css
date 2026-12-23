@@ -214,11 +214,14 @@ html {
 .surface-bar::before {
   content: "";
   position: absolute;
-  inset: 0;
+  inset: 0 0 -24px;
   z-index: -1;
-  --glass-backdrop: blur(30px) saturate(1.8);
+  pointer-events: none;
+  --glass-backdrop: blur(20px);
   backdrop-filter: var(--glass-backdrop);
-  background-color: rgba(14, 14, 16, 0.66);
+  background-image: linear-gradient(to bottom, var(--console), color-mix(in srgb, var(--console) 70%, transparent) 60%, transparent);
+  /* le flou s'éteint avec le dégradé, sans bord visible */
+  mask-image: linear-gradient(to bottom, #000 62%, transparent);
 }
 /* Petite commande (flèches, « Aujourd'hui », recherche) */
 .surface-control {
@@ -293,7 +296,8 @@ html {
 .slot-free {
   transition: background-color 0.12s ease;
 }
-.slot-free:hover {
+/* pas quand la souris est sur une réservation posée dans la case */
+.slot-free:hover:not(:has(button:hover)) {
   background-color: color-mix(in srgb, var(--signal) 14%, transparent);
 }
 .slot-blocked {

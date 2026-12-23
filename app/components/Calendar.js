@@ -282,18 +282,25 @@ export default function Calendar() {
                             {days.map((day, dayIdx) => {
                                 const cellReservations = getReservationsForCell(day, hour);
                                 const past = isPast(day, hour);
+                                // heure entièrement prise (par une ou plusieurs réservations) :
+                                // rien à réserver, même sur le bord
+                                const taken = cellReservations.reduce((total, r) => {
+                                    const [h, m] = r.start_time.split(':').map(Number);
+                                    const start = h * 60 + m;
+                                    return total + Math.max(0, Math.min(start + r.duration, (hour + 1) * 60) - Math.max(start, hour * 60));
+                                }, 0) >= 60;
                                 const today = isToday(day);
                                 const playhead = now.getHours() === hour;
 
                                 return (
                                     <div
                                         key={`${dayIdx}-${hour}`}
-                                        onClick={() => !past && handleCellClick(day, hour)}
+                                        onClick={() => !past && !taken && handleCellClick(day, hour)}
                                         className={cn(
                                             'relative min-h-[60px] border-border p-0.5',
                                             dayIdx < 6 && 'border-r',
                                             hour < 22 && 'border-b',
-                                            past ? 'slot-blocked cursor-not-allowed' : 'slot-free cursor-pointer'
+                                            past ? 'slot-blocked cursor-not-allowed' : !taken && 'slot-free cursor-pointer'
                                         )}
                                     >
                                         {playhead && (
