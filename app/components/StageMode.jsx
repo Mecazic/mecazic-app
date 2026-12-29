@@ -14,25 +14,7 @@ import { usePlayer } from '@/app/contexts/PlayerContext';
 import { youtubeId } from '@/lib/youtube';
 import { useCover, useTempo, statusOf } from '@/lib/repertoire';
 import { cn } from '@/lib/utils';
-
-function useWakeLock(active) {
-    useEffect(() => {
-        if (!active || typeof navigator === 'undefined' || !navigator.wakeLock) return undefined;
-        let lock = null;
-        let released = false;
-        const request = async () => {
-            try { lock = await navigator.wakeLock.request('screen'); } catch { /* refusé : sans gravité */ }
-        };
-        const onVisible = () => { if (document.visibilityState === 'visible' && !released) request(); };
-        request();
-        document.addEventListener('visibilitychange', onVisible);
-        return () => {
-            released = true;
-            document.removeEventListener('visibilitychange', onVisible);
-            lock?.release?.().catch(() => {});
-        };
-    }, [active]);
-}
+import { useWakeLock } from '@/lib/wakelock';
 
 export default function StageMode({ songs, index, onIndexChange, onClose, transposeFor, onSaveTranspose, onSaveBpm, saveLabel, accent = '#FFAA2B' }) {
     const song = songs[index];
@@ -137,6 +119,8 @@ export default function StageMode({ songs, index, onIndexChange, onClose, transp
 
     // balayage horizontal (téléphone, tablette) = morceau précédent / suivant
     const onSwipeStart = (e) => {
+        // deux doigts (zoom) ou barre d'outils qu'on fait glisser : pas un changement de morceau
+        if (e.touches.length > 1 || e.target.closest?.('[data-no-swipe]')) { swipe.current = null; return; }
         const t = e.touches[0];
         swipe.current = { x: t.clientX, y: t.clientY, at: Date.now() };
     };
@@ -158,19 +142,19 @@ export default function StageMode({ songs, index, onIndexChange, onClose, transp
             role="dialog"
             aria-modal="true"
             aria-label={`Mode scène — ${song.title}`}
-            className="fixed inset-0 z-[48] flex flex-col bg-console text-foreground animate-in fade-in duration-200"
+            className="fixed inset-0 z-[48] flex flex-col bg-console pt-[env(safe-area-inset-top)] pr-[env(safe-area-inset-right)] pl-[env(safe-area-inset-left)] text-foreground animate-in fade-in duration-200"
         >
             <div className="console-fx pointer-events-none absolute inset-0 opacity-70" aria-hidden="true" />
 
             {/* En-tête */}
-            <header className="relative z-10 flex items-center gap-2 border-b sm:gap-3 border-white/10 bg-white/[0.04] px-3 py-2.5 sm:px-5">
+            <header className="relative z-10 flex items-center gap-2 border-b sm:gap-3 border-white/10 bg-white/[0.04] px-3 py-2.5 sm:px-5 low:py-1">
                 <button type="button" onClick={onClose} className={navBtn} aria-label="Quitter le mode scène" title="Quitter (Échap)">
                     <X className="h-5 w-5" />
                 </button>
 
                 <div className="flex min-w-0 flex-1 items-center gap-3">
                     <div
-                        className="hidden h-11 w-11 shrink-0 items-center justify-center overflow-hidden rounded-lg border border-white/10 sm:flex"
+                        className="hidden h-11 w-11 shrink-0 items-center justify-center overflow-hidden rounded-lg border border-white/10 sm:flex low:h-9 low:w-9"
                         style={{ backgroundColor: `${accent}22`, color: accent }}
                     >
                         {cover ? <img src={cover} alt="" className="h-full w-full object-cover" /> : <Music className="h-5 w-5" />}
@@ -214,12 +198,15 @@ export default function StageMode({ songs, index, onIndexChange, onClose, transp
                     </button>
                 </div>
 
-                <button type="button" className={cn(navBtn, 'hidden sm:flex')} onClick={() => setShowKeys((s) => !s)} aria-label="Raccourcis clavier" title="Raccourcis clavier (?)">
+                <button type="button" className={cn(navBtn, 'hidden sm:flex phone:hidden')} onClick={() => setShowKeys((s) => !s)} aria-label="Raccourcis clavier" title="Raccourcis clavier (?)">
                     <Keyboard className="h-4 w-4" />
                 </button>
-                <button type="button" className={navBtn} onClick={toggleFull} aria-label={isFull ? 'Quitter le plein écran' : 'Plein écran'} title="Plein écran">
-                    {isFull ? <Minimize2 className="h-4 w-4" /> : <Maximize2 className="h-4 w-4" />}
-                </button>
+                {/* l'iPhone ne sait pas mettre une page en plein écran : pas de bouton mort */}
+                {document.fullscreenEnabled && (
+                    <button type="button" className={navBtn} onClick={toggleFull} aria-label={isFull ? 'Quitter le plein écran' : 'Plein écran'} title="Plein écran">
+                        {isFull ? <Minimize2 className="h-4 w-4" /> : <Maximize2 className="h-4 w-4" />}
+                    </button>
+                )}
             </header>
 
             {showKeys && (

@@ -12,12 +12,27 @@
    composants shadcn suivent la classe, pas le thème du système. Sans ça, sur un
    PC en thème clair, les boutons « outline » gardaient une bordure blanche. */
 @custom-variant dark (&:where(.dark, .dark *));
-/* écran bas (portable 768p) ; tight : écran bas ou téléphone → outils repliés */
+/* écran bas (portable 768p) */
 @custom-variant short { @media (max-height: 760px) and (min-width: 640px) { @slot; } }
 /* corner : écran assez large pour le mini-lecteur dans la colonne de gauche ; bar : sinon, barre en bas */
 @custom-variant corner { @media (min-width: 1340px) { @slot; } }
 @custom-variant bar { @media (max-width: 1339.98px) { @slot; } }
-@custom-variant tight { @media (max-height: 760px), (max-width: 639px) { @slot; } }
+/* phone : téléphone, debout ou couché (même mesure dans lib/phone.js) ; low : couché seulement */
+@custom-variant phone { @media (max-width: 639.98px), (max-height: 480px) and (max-width: 1023.98px) { @slot; } }
+@custom-variant low { @media (max-height: 480px) and (min-width: 640px) and (max-width: 1023.98px) { @slot; } }
+
+/* Place prise par le mini-lecteur quand une fenêtre est ouverte sur un téléphone :
+   il descend au ras de l'écran et la fenêtre s'arrête juste au-dessus. Reste à 0
+   sur ordinateur, où rien n'en dépend. */
+:root { --player-h: 0px; }
+@media (max-width: 639.98px), (max-height: 480px) and (max-width: 1023.98px) {
+  :root:has([data-mini-player='bar']) { --player-h: calc(4rem + 1px + env(safe-area-inset-bottom)); }
+  body[data-scroll-locked] [data-mini-player='bar'] {
+    bottom: 0;
+    left: 0;
+    padding-bottom: calc(0.5rem + env(safe-area-inset-bottom));
+  }
+}
 
 /* ============================================================
    CONSOLE / MULTITRACK — design tokens

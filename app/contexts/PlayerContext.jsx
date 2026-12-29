@@ -46,6 +46,10 @@ export function PlayerProvider({ children }) {
         else if (!recent) { o.want = on; setIsPlaying(on); } // touche média du clavier, fin du morceau
     }, []);
 
+    // Vidéo refusée par le navigateur (iPhone) : rien ne joue, mais on attend toujours
+    // le doigt sur la vidéo, qui la lancera
+    const stalled = useCallback(() => setIsPlaying(false), []);
+
     const play = useCallback((track) => {
         if (!track?.videoId) return;
         if (track.videoId === currentId) { resume(); return; } // déjà chargée : on reprend
@@ -62,7 +66,7 @@ export function PlayerProvider({ children }) {
     }, []);
 
     return (
-        <PlayerContext.Provider value={{ current, isPlaying, play, pause, resume, onPlayerState, order, close, apiRef, docked, setDocked }}>
+        <PlayerContext.Provider value={{ current, isPlaying, play, pause, resume, stalled, onPlayerState, order, close, apiRef, docked, setDocked }}>
             {children}
         </PlayerContext.Provider>
     );

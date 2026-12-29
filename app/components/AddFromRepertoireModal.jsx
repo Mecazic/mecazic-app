@@ -125,7 +125,7 @@ export default function AddFromRepertoireModal({
 
     return (
         <Dialog open onOpenChange={(o) => !o && onClose()}>
-            <DialogContent className="flex max-h-[90dvh] flex-col sm:max-w-lg">
+            <DialogContent className="flex max-h-[min(90dvh,calc(100dvh-1rem-var(--player-h)))] flex-col sm:max-w-lg">
                 <DialogHeader>
                     <DialogTitle className="font-display tracking-normal text-cream">
                         Setlist depuis le répertoire

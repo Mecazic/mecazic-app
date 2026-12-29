@@ -82,7 +82,7 @@ function DialogContent({
           }
         }}
         className={cn(
-          "surface-raised fixed top-[50%] left-[50%] z-50 grid max-h-[calc(100dvh-2rem)] w-full max-w-[calc(100%-2rem)] overflow-y-auto overscroll-contain *:min-w-0 translate-x-[-50%] translate-y-[-50%] gap-4 rounded-2xl p-6 duration-200 ease-out max-sm:top-auto max-sm:bottom-0 max-sm:max-w-full max-sm:translate-y-0 max-sm:rounded-b-none max-sm:border-x-0 max-sm:border-b-0 max-sm:data-[state=open]:slide-in-from-bottom-10 outline-none data-[state=closed]:animate-out data-[state=closed]:fade-out-0 sm:data-[state=closed]:zoom-out-[0.97] data-[state=open]:animate-in data-[state=open]:fade-in-0 sm:data-[state=open]:zoom-in-[0.97] sm:max-w-lg",
+          "surface-raised fixed top-[calc(50%-var(--player-h)/2)] left-[50%] z-50 grid max-h-[calc(100dvh-2rem-var(--player-h))] w-full max-w-[calc(100%-2rem)] overflow-y-auto overscroll-contain *:min-w-0 translate-x-[-50%] translate-y-[-50%] gap-4 rounded-2xl p-6 duration-200 ease-out max-sm:top-auto max-sm:bottom-(--player-h) max-sm:max-w-full max-sm:translate-y-0 max-sm:rounded-b-none max-sm:border-x-0 max-sm:border-b-0 max-sm:data-[state=open]:slide-in-from-bottom-10 outline-none data-[state=closed]:animate-out data-[state=closed]:fade-out-0 sm:data-[state=closed]:zoom-out-[0.97] data-[state=open]:animate-in data-[state=open]:fade-in-0 sm:data-[state=open]:zoom-in-[0.97] sm:max-w-lg",
           className
         )}
         {...props}>

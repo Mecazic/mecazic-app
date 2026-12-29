@@ -25,6 +25,7 @@ import { smoothScroll } from '@/lib/motion';
 import { parseSheet, transposeChord, preferFlats, spelling, capoSuggestion, simplifyChord, latinChord, sheetText, soundingKey } from '@/lib/chords';
 import { useLocalState } from '@/lib/repertoire';
 import { useMetronome } from '@/lib/metronome';
+import { useWakeLock } from '@/lib/wakelock';
 
 const SIZES = [13, 15, 17, 20, 24, 28, 34, 40];
 const RATES = [0.5, 0.75, 1, 1.25, 1.5, 2, 2.5];
@@ -75,7 +76,7 @@ function BpmInput({ value, onCommit, dim }) {
             onKeyDown={(e) => { if (e.key === 'Enter') e.currentTarget.blur(); }}
             aria-label="Tempo en BPM"
             title="Cliquer pour taper le tempo (30 à 300)"
-            className={cn('h-7 w-9 pointer-coarse:h-9 cursor-text rounded-md bg-white/[0.06] text-center font-mono text-[11px] font-semibold text-cream outline-none transition-colors hover:bg-white/[0.1] focus:bg-white/[0.12] focus:ring-2 focus:ring-ring/60', dim && 'text-muted-foreground')}
+            className={cn('h-7 w-9 pointer-coarse:h-9 pointer-coarse:w-12 pointer-coarse:text-base cursor-text rounded-md bg-white/[0.06] text-center font-mono text-[11px] font-semibold text-cream outline-none transition-colors hover:bg-white/[0.1] focus:bg-white/[0.12] focus:ring-2 focus:ring-ring/60', dim && 'text-muted-foreground')}
         />
     );
 }
@@ -97,6 +98,9 @@ export default function ChordSheet({
     videoId = '', // vidéo YouTube du morceau : si c'est elle qui joue, le défilement peut la suivre
     compact = false,
     fill = false,
+    locked = false, // téléphone : la fiche défile d'abord (l'en-tête s'efface), les paroles ensuite
+    leading = null, // bouton posé avant la barre d'outils
+    onActiveChange, // (bool) : un défilement ou la musique vient de démarrer / s'arrêter
     className,
 }) {
     const sheet = useMemo(() => parseSheet(source), [source]);
@@ -240,7 +244,8 @@ export default function ChordSheet({
         if (!node) return;
         goToLine(node);
     };
-    const tapClass = canSeek && '[&_[data-li]]:cursor-pointer [&_[data-li]]:rounded-md [&_[data-li]:hover]:bg-white/[0.05]';
+    // survol seulement à la souris : au doigt, la ligne touchée resterait grisée
+    const tapClass = canSeek && '[&_[data-li]]:cursor-pointer [&_[data-li]]:rounded-md [@media(hover:hover)]:[&_[data-li]:hover]:bg-white/[0.05]';
 
     const size = SIZES[Math.min(SIZES.length - 1, Math.max(0, sizeIdx))];
     const rate = RATES[rateIdx];
@@ -414,6 +419,15 @@ export default function ChordSheet({
         };
     }, [mode, rate, songDuration, size, videoId, apiRef]);
 
+    // Fiche : l'écran reste allumé pendant qu'on joue (le mode scène s'en charge déjà)
+    const active = Boolean(mode);
+    useWakeLock(active && !stage);
+    useEffect(() => {
+        if (!active) return undefined;
+        onActiveChange?.(true);
+        return () => onActiveChange?.(false);
+    }, [active, onActiveChange]);
+
     // Refrain suivant (raccourci R du mode scène)
     const nextChorus = () => {
         const el = scrollRef.current;
@@ -520,9 +534,12 @@ export default function ChordSheet({
     const toolbar = (
         <div
             className={cn(
-                'flex shrink-0 flex-wrap items-center gap-2 max-sm:flex-nowrap max-sm:overflow-x-auto [scrollbar-width:none]',
-                stage && 'sm:justify-center'
+                'flex shrink-0 flex-wrap items-center gap-2 [scrollbar-width:none]',
+                // le fondu à droite montre qu'il y a une suite
+                'phone:flex-nowrap phone:overflow-x-auto phone:overscroll-x-contain phone:pr-6 phone:[mask-image:linear-gradient(to_right,#000_calc(100%-1.5rem),transparent)]',
+                stage && 'sm:justify-center phone:justify-start'
             )}
+            data-no-swipe
         >
             {(sheet.hasChords || declaredKey) && (
                 <Pill>
@@ -601,7 +618,7 @@ export default function ChordSheet({
             )}
 
             {/* sur téléphone, le défilement passe en tête (la barre glisse horizontalement) */}
-            <Pill className={cn(mode && 'border-signal/40', 'max-sm:order-first')}>
+            <Pill className={cn(mode && 'border-signal/40', 'phone:order-first')}>
                 <IconBtn label={mode === 'manual' ? 'Arrêter le défilement' : 'Défiler à la vitesse choisie'} onClick={toggleManual} active={mode === 'manual'}>
                     {mode === 'manual' ? <Pause className="h-3.5 w-3.5" /> : <Play className="h-3.5 w-3.5" />}
                     <span className="ml-1 text-[11px] font-semibold">Défiler</span>
@@ -755,7 +772,7 @@ export default function ChordSheet({
             ) : null}
 
             {!stage && (
-                <Pill className="ml-auto">
+                <Pill className="ml-auto phone:ml-0">
                     <IconBtn
                         label={copied === 'ok' ? 'Grille copiée' : copied === 'error' ? 'Copie impossible ici' : 'Copier la grille en texte, telle qu\'affichée (WhatsApp, Discord, notes)'}
                         onClick={copySheet}
@@ -817,11 +834,11 @@ export default function ChordSheet({
     if (stage) {
         return (
             <div className={cn('relative flex min-h-0 flex-1 flex-col', className)}>
-                <div ref={scrollRef} onClick={onTapLine} className={cn('min-h-0 flex-1 overflow-y-auto px-5 pb-24 pt-6 sm:px-10 md:px-16', tapClass)}>
+                <div ref={scrollRef} onClick={onTapLine} className={cn('min-h-0 flex-1 overflow-y-auto px-5 pb-24 pt-6 sm:px-10 md:px-16 phone:px-3 phone:pt-4 low:px-8', tapClass)}>
                     <div className="mx-auto max-w-5xl">{grid}</div>
                 </div>
                 {/* commandes posées sous les paroles : elles n'en cachent aucune */}
-                <div className="shrink-0 border-t border-white/10 bg-white/[0.04] px-3 pt-2 pb-[calc(0.5rem+env(safe-area-inset-bottom))]">
+                <div className="shrink-0 border-t border-white/10 bg-white/[0.04] px-3 pt-2 pb-[calc(0.5rem+env(safe-area-inset-bottom))] low:pt-1 low:pb-[max(0.25rem,env(safe-area-inset-bottom))]">
                     {toolbar}
                 </div>
             </div>
@@ -831,14 +848,18 @@ export default function ChordSheet({
     if (compact) return <div className={className}>{grid}</div>;
 
     return (
-        <div className={cn('flex flex-col gap-3', fill && 'min-h-0 flex-1', className)}>
-            {toolbar}
+        <div className={cn('flex flex-col gap-3', fill && 'min-h-0 flex-1 phone:gap-2', className)}>
+            <div className="flex shrink-0 items-center gap-2">
+                {leading}
+                <div className="min-w-0 flex-1">{toolbar}</div>
+            </div>
             {printView}
             {showChords && sheet.chords.length > 0 && (
             <div className="flex shrink-0 flex-col gap-2">
-                <div className="flex flex-wrap items-center gap-1.5">
+                {/* téléphone : une seule ligne qu'on fait glisser, les diagrammes en premier */}
+                <div className="flex flex-wrap items-center gap-1.5 [scrollbar-width:none] phone:flex-nowrap phone:overflow-x-auto phone:overscroll-x-contain phone:*:shrink-0">
                     <>
-                        <span className="mr-1 text-xs font-medium text-muted-foreground">Accords</span>
+                        <span className="mr-1 text-xs font-medium text-muted-foreground phone:hidden">Accords</span>
                         {shownChords.map((c) => (
                             <span key={c} className="rounded-md border border-white/10 bg-white/[0.04] px-1.5 py-0.5 font-mono text-[11px] font-semibold text-signal">
                                 {show(c)}
@@ -849,7 +870,7 @@ export default function ChordSheet({
                             onClick={() => setShowDiagrams((v) => !v)}
                             aria-expanded={showDiagrams}
                             className={cn(
-                                'ml-1 flex h-6 pointer-coarse:h-9 items-center gap-1 rounded-md px-2 text-[11px] font-semibold transition-colors',
+                                'ml-1 flex h-6 pointer-coarse:h-9 items-center gap-1 rounded-md px-2 text-[11px] font-semibold transition-colors phone:order-first phone:ml-0',
                                 showDiagrams ? 'bg-signal/15 text-signal' : 'text-muted-foreground hover:bg-white/[0.06] hover:text-cream'
                             )}
                             title="Doigtés des accords du morceau (guitare, piano, basse ou ukulélé)"
@@ -858,7 +879,7 @@ export default function ChordSheet({
                             Diagrammes
                         </button>
                         {showDiagrams && (
-                            <div className="flex h-6 pointer-coarse:h-9 items-center rounded-md border border-white/10 p-0.5 animate-in fade-in duration-200" role="radiogroup" aria-label="Instrument des diagrammes">
+                            <div className="flex h-6 pointer-coarse:h-9 items-center rounded-md border border-white/10 p-0.5 animate-in fade-in duration-200 phone:order-first" role="radiogroup" aria-label="Instrument des diagrammes">
                                 {[['guitar', 'Guitare'], ['piano', 'Piano'], ['bass', 'Basse'], ['ukulele', 'Ukulélé']].map(([v, label]) => (
                                     <button
                                         key={v}
@@ -884,9 +905,9 @@ export default function ChordSheet({
                 ref={scrollRef}
                 onClick={onTapLine}
                 className={cn(
-                    'overflow-y-auto rounded-xl border border-white/10 bg-black/25 p-4 sm:p-5',
+                    'overflow-y-auto rounded-xl border border-white/10 bg-black/25 p-4 sm:p-5 phone:p-3',
                     tapClass,
-                    fill ? 'max-sm:max-h-[72dvh] sm:min-h-[140px] sm:flex-1' : 'max-h-[min(58dvh,560px)]'
+                    fill ? cn('min-h-0 flex-1 sm:min-h-[140px] phone:min-h-0', locked && 'phone:overflow-hidden') : 'max-h-[min(58dvh,560px)]'
                 )}
             >
                 {/* diagrammes dans la zone qui défile : jamais de débordement */}

@@ -86,7 +86,7 @@ export default function Sidebar() {
     return (
         <>
             {/* Sidebar console (desktop) */}
-            <aside className="surface-rail fixed left-0 top-0 z-40 hidden h-dvh w-[240px] flex-col border-r border-white/[0.07] px-3 pb-3 md:flex">
+            <aside className="surface-rail fixed left-0 top-0 z-40 hidden h-dvh w-[240px] flex-col border-r border-white/[0.07] pr-3 pb-3 pl-[max(0.75rem,env(safe-area-inset-left))] md:flex">
                 {/* Marque : témoin VU + nom */}
                 <div className="mb-4 flex h-16 shrink-0 items-center gap-3 px-2">
                     <span className="flex h-9 w-9 items-center justify-center rounded-lg bg-panel">

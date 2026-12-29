@@ -7,10 +7,10 @@
 //   - Infos & notes : titre, durée, tonalité, BPM (tap tempo), capo, notes
 // + statut du groupe et accès au mode scène.
 
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
     Trash2, Pencil, ExternalLink, Music, Maximize2, Play, Download, Loader2,
-    Guitar, FileText, Info, Headphones, Check, AlertCircle, Clock, Gauge, KeyRound, StickyNote, RefreshCw, ListMusic, Link2, ClipboardPaste,
+    Guitar, FileText, Info, Headphones, Check, AlertCircle, Clock, Gauge, KeyRound, StickyNote, RefreshCw, ListMusic, Link2, ClipboardPaste, X,
 } from 'lucide-react';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/app/components/ui/dialog';
 import { Button } from '@/app/components/ui/button';
@@ -28,7 +28,8 @@ import { chordName, parseSheet, transposeKey, soundingKey } from '@/lib/chords';
 import { updateSong, deleteSong, useCover, useTempo, useKeyName } from '@/lib/repertoire';
 import { chordsPage, readPasted } from '@/lib/chordsource';
 import { cn } from '@/lib/utils';
-import { useSlider } from '@/lib/motion';
+import { smoothScroll, useSlider } from '@/lib/motion';
+import { isPhone } from '@/lib/phone';
 
 const TABS = [
     { id: 'sheet', label: 'Accords & paroles', short: 'Grille', icon: FileText },
@@ -231,6 +232,22 @@ export default function SongDetailsModal({
     const hasLyrics = Boolean(song?.lyrics?.trim());
     const sheetFills = tab === 'sheet' && hasLyrics && !editing && !versions; // la grille prend toute la hauteur
 
+    // Téléphone : l'en-tête s'efface quand on fait défiler (ou dès qu'on lance la
+    // musique ou un défilement) et la grille prend tout l'écran. Tirer vers le bas le ramène.
+    const panelRef = useRef(null);
+    const [folded, setFolded] = useState(false);
+    const [scrollOn, setScrollOn] = useState(false);
+    const onSheetScroll = (e) => {
+        const el = e.currentTarget;
+        if (e.target !== el) return;
+        setFolded(sheetFills && isPhone() && el.scrollTop > 0 && el.scrollTop >= el.scrollHeight - el.clientHeight - 24); // marge : l'en-tête peut grandir pendant l'animation
+    };
+    const onPlayingChange = useCallback((on) => {
+        setScrollOn(on);
+        const el = panelRef.current?.closest('[data-slot=dialog-content]');
+        if (on && el && isPhone()) el.scrollTo({ top: el.scrollHeight, behavior: smoothScroll() });
+    }, []);
+
     // ------------------------------------------------------------------ onglet Infos
     const [info, setInfo] = useState(null);
     useEffect(() => {
@@ -301,13 +318,16 @@ export default function SongDetailsModal({
                 className={cn(
                     'flex h-[92dvh] flex-col gap-0 overflow-y-auto overscroll-contain p-0 sm:h-[min(860px,90dvh)] short:h-[calc(100dvh-1rem)] short:max-h-none sm:max-w-4xl sm:overflow-hidden',
                     // lecteur en barre : la fenêtre s'arrête au-dessus de lui
-                    current && 'max-sm:pb-32 bar:sm:top-[calc(50%-2rem)] bar:sm:h-[min(860px,calc(100dvh-5.5rem))] bar:short:h-[calc(100dvh-5rem)]'
+                    current && 'bar:sm:top-[calc(50%-2rem)] bar:sm:h-[min(860px,calc(100dvh-5.5rem))] bar:short:h-[calc(100dvh-5rem)]',
+                    // téléphone : tout l'écran
+                    'phone:top-0 phone:bottom-auto phone:left-0 phone:h-[calc(100dvh-var(--player-h))] phone:max-h-none phone:max-w-none phone:translate-x-0 phone:translate-y-0 phone:overflow-y-auto phone:rounded-none phone:border-0 phone:pr-[env(safe-area-inset-right)] phone:pl-[env(safe-area-inset-left)]'
                 )}
+                onScroll={onSheetScroll}
             >
                 {/* ---- En-tête */}
-                <DialogHeader className="relative shrink-0 gap-0 p-5 pb-0 short:pt-3.5 text-left">
-                    <div className="relative flex flex-wrap items-start gap-x-4 gap-y-3 pr-8">
-                        <div className="h-[72px] w-[72px] short:h-[60px] short:w-[60px] shrink-0 overflow-hidden rounded-lg bg-panel">
+                <DialogHeader className="relative shrink-0 gap-0 p-5 pb-0 short:pt-3.5 text-left phone:px-4 phone:pt-3">
+                    <div className="relative flex flex-wrap items-start gap-x-4 gap-y-3 pr-8 phone:gap-x-3 phone:gap-y-2.5">
+                        <div className="h-[72px] w-[72px] short:h-[60px] short:w-[60px] phone:h-[52px] phone:w-[52px] shrink-0 overflow-hidden rounded-lg bg-panel">
                             {cover ? (
                                 <img src={cover} alt="" className="h-full w-full object-cover animate-in fade-in duration-200" />
                             ) : (
@@ -317,7 +337,7 @@ export default function SongDetailsModal({
                             )}
                         </div>
                         <div className="min-w-0 flex-1">
-                            <DialogTitle className="truncate font-caps text-2xl uppercase leading-tight tracking-normal text-cream">
+                            <DialogTitle className="truncate font-caps text-2xl uppercase leading-tight tracking-normal text-cream phone:text-xl">
                                 {song.title}
                             </DialogTitle>
                             <div className="truncate text-sm text-muted-foreground">
@@ -370,7 +390,12 @@ export default function SongDetailsModal({
                                 Mode scène
                             </Button>
                             {vid && (
-                                <Button size="sm" variant="outline" onClick={() => play({ videoId: vid, title: song.title, artist: song.artist })}>
+                                <Button
+                                    size="sm"
+                                    variant="outline"
+                                    onClick={() => play({ videoId: vid, title: song.title, artist: song.artist })}
+                                    className={cn(hasLyrics && 'phone:hidden')} // déjà dans la barre d'outils de la grille
+                                >
                                     <Play className="h-3.5 w-3.5" />
                                     {current?.videoId === vid ? 'En lecture' : 'Écouter'}
                                 </Button>
@@ -403,7 +428,7 @@ export default function SongDetailsModal({
                     </div>
 
                     {/* Onglets */}
-                    <div role="tablist" aria-label="Sections du morceau" ref={slideRef} className="relative -mx-5 mt-3 short:mt-1.5 flex gap-1 border-b border-white/10 px-2">
+                    <div role="tablist" aria-label="Sections du morceau" ref={slideRef} className="relative -mx-5 mt-3 short:mt-1.5 flex gap-1 border-b border-white/10 px-2 phone:-mx-4 phone:mt-2">
                         {TABS.map((t) => {
                             const Icon = t.icon;
                             const selected = tab === t.id;
@@ -435,12 +460,16 @@ export default function SongDetailsModal({
                 {/* ---- Contenu */}
                 <div
                     key={tab}
+                    ref={panelRef}
                     role="tabpanel"
                     id={`song-panel-${tab}`}
                     aria-labelledby={`song-tab-${tab}`}
                     className={cn(
                         'flex-1 shrink-0 p-5 short:py-3 animate-in fade-in duration-150 sm:min-h-0 sm:shrink',
-                        sheetFills ? 'flex flex-col sm:overflow-hidden' : 'sm:overflow-y-auto'
+                        // téléphone : la grille fait toute la hauteur de l'écran une fois l'en-tête parti
+                        sheetFills
+                            ? cn('flex flex-col sm:overflow-hidden phone:h-[calc(100dvh-var(--player-h))] phone:flex-none phone:px-3 phone:pt-2', current ? 'phone:pb-2' : 'phone:pb-[max(0.5rem,env(safe-area-inset-bottom))]')
+                            : 'sm:overflow-y-auto phone:shrink-0 phone:overflow-visible phone:p-4'
                     )}
                 >
                     {tab === 'sheet' && (
@@ -472,9 +501,22 @@ export default function SongDetailsModal({
                                 </div>
                             </div>
                         ) : hasLyrics ? (
-                            <div className="flex min-h-0 flex-1 flex-col gap-3">
+                            <div className="flex min-h-0 flex-1 flex-col gap-3 phone:gap-2">
                                 {sheetReady ? <div className="flex min-h-0 flex-1 flex-col animate-in fade-in duration-200"><ChordSheet
                                     fill
+                                    locked={!folded}
+                                    leading={folded && (
+                                        <Button
+                                            size="icon-sm"
+                                            variant="ghost"
+                                            onClick={onClose}
+                                            className="hidden shrink-0 text-muted-foreground phone:flex pointer-coarse:size-10 animate-in fade-in duration-150"
+                                            aria-label="Fermer la fiche"
+                                        >
+                                            <X className="h-5 w-5" />
+                                        </Button>
+                                    )}
+                                    onActiveChange={onPlayingChange}
                                     videoId={vid || ''}
                                     source={song.lyrics}
                                     songKey={song.song_key}
@@ -492,7 +534,7 @@ export default function SongDetailsModal({
                                     saveLabel={saveLabel}
                                 /></div> : <div className="min-h-0 flex-1" aria-busy="true" />}
                                 {canModify && (
-                                    <div className="flex shrink-0 flex-wrap items-center gap-2">
+                                    <div className={cn('flex shrink-0 flex-wrap items-center gap-2 [scrollbar-width:none] phone:flex-nowrap phone:overflow-x-auto phone:overscroll-x-contain', scrollOn && 'phone:hidden')}>
                                         <Button variant="outline" size="sm" onClick={() => { setPasteMsg(''); setDraft(song.lyrics || ''); setEditing(true); }}>
                                             <Pencil className="h-3.5 w-3.5" />
                                             Modifier la grille
@@ -509,7 +551,7 @@ export default function SongDetailsModal({
                                             href={chordsPage(song)}
                                             target="_blank"
                                             rel="noopener noreferrer"
-                                            className="inline-flex items-center gap-1 text-xs text-muted-foreground transition-colors hover:text-cream"
+                                            className="inline-flex items-center gap-1 text-xs text-muted-foreground transition-colors hover:text-cream phone:shrink-0 phone:whitespace-nowrap"
                                         >
                                             Ouvrir la grille sur Ultimate Guitar <ExternalLink className="h-3 w-3" />
                                         </a>
