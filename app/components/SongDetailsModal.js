@@ -297,7 +297,13 @@ export default function SongDetailsModal({
         <Dialog open onOpenChange={(o) => !o && onClose()}>
             {/* hauteur fixe : la fiche ne « saute » pas quand on change d'onglet */}
             {/* mobile : toute la fiche défile (l'en-tête s'efface) ; desktop : seule la grille défile */}
-            <DialogContent className="flex h-[92dvh] flex-col gap-0 overflow-y-auto overscroll-contain p-0 sm:h-[min(860px,90dvh)] short:h-[calc(100dvh-1rem)] short:max-h-none sm:max-w-4xl sm:overflow-hidden">
+            <DialogContent
+                className={cn(
+                    'flex h-[92dvh] flex-col gap-0 overflow-y-auto overscroll-contain p-0 sm:h-[min(860px,90dvh)] short:h-[calc(100dvh-1rem)] short:max-h-none sm:max-w-4xl sm:overflow-hidden',
+                    // lecteur en barre : la fenêtre s'arrête au-dessus de lui
+                    current && 'max-sm:pb-32 bar:sm:top-[calc(50%-2rem)] bar:sm:h-[min(860px,calc(100dvh-5.5rem))] bar:short:h-[calc(100dvh-5rem)]'
+                )}
+            >
                 {/* ---- En-tête */}
                 <DialogHeader className="relative shrink-0 gap-0 p-5 pb-0 short:pt-3.5 text-left">
                     <div className="relative flex flex-wrap items-start gap-x-4 gap-y-3 pr-8">
@@ -482,6 +488,7 @@ export default function SongDetailsModal({
                                         await onSaveTranspose(song, steps);
                                         setSong((s) => ({ ...s, transpose: steps }));
                                     } : undefined}
+                                    onSaveBpm={canModify && v2 ? (value) => apply({ bpm: value }) : undefined}
                                     saveLabel={saveLabel}
                                 /></div> : <div className="min-h-0 flex-1" aria-busy="true" />}
                                 {canModify && (

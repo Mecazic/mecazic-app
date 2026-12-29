@@ -53,6 +53,7 @@ function DialogContent({
   className,
   children,
   showCloseButton = true,
+  onInteractOutside,
   ...props
 }) {
   const ghost = useGhostOut();
@@ -65,6 +66,11 @@ function DialogContent({
         // Nos modales décrivent leur contenu dans le corps, pas via
         // DialogDescription — sans ceci Radix log un warning à chaque ouverture.
         aria-describedby={undefined}
+        // Se servir du mini-lecteur ne ferme pas la fenêtre
+        onInteractOutside={(e) => {
+          if (e.target?.closest?.('[data-mini-player]')) e.preventDefault();
+          onInteractOutside?.(e);
+        }}
         // Premier élément = champ : on y va directement. Sinon le focus va à la
         // fenêtre, pas au premier bouton (qui s'ouvrait entouré sans raison).
         onOpenAutoFocus={(e) => {

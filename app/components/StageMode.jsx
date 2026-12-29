@@ -34,17 +34,22 @@ function useWakeLock(active) {
     }, [active]);
 }
 
-export default function StageMode({ songs, index, onIndexChange, onClose, transposeFor, onSaveTranspose, saveLabel, accent = '#FFAA2B' }) {
+export default function StageMode({ songs, index, onIndexChange, onClose, transposeFor, onSaveTranspose, onSaveBpm, saveLabel, accent = '#FFAA2B' }) {
     const song = songs[index];
     const [dir, setDir] = useState(0); // -1 précédent, 1 suivant : sens de l'animation
     const [isFull, setIsFull] = useState(false);
     const [showKeys, setShowKeys] = useState(false);
-    const { play, current } = usePlayer();
+    const { play, current, setDocked } = usePlayer();
     const rootRef = useRef(null);
     const swipe = useRef(null); // départ du balayage horizontal (avant tout return : règle des hooks)
     const cover = useCover(song);
     const bpm = useTempo(song);
     useWakeLock(true);
+    // la barre du lecteur se réduit à une vignette, la musique continue
+    useEffect(() => {
+        setDocked(true);
+        return () => setDocked(false);
+    }, [setDocked]);
 
     const go = useCallback((d) => {
         const next = index + d;
@@ -121,7 +126,7 @@ export default function StageMode({ songs, index, onIndexChange, onClose, transp
 
     const toggleFull = () => {
         if (document.fullscreenElement) document.exitFullscreen?.().catch(() => {});
-        else rootRef.current?.requestFullscreen?.().catch(() => {});
+        else document.documentElement.requestFullscreen?.().catch(() => {}); // toute la page : la vignette vidéo reste visible
     };
 
     if (!song || typeof document === 'undefined') return null;
@@ -184,7 +189,8 @@ export default function StageMode({ songs, index, onIndexChange, onClose, transp
                     </div>
                 </div>
 
-                {vid && (
+                {/* avec une grille, « Écouter » est dans la barre du bas */}
+                {vid && !song.lyrics?.trim() && (
                     <button
                         type="button"
                         onClick={() => play({ videoId: vid, title: song.title, artist: song.artist })}
@@ -220,11 +226,11 @@ export default function StageMode({ songs, index, onIndexChange, onClose, transp
                 <div className="surface-pop absolute right-4 top-16 z-20 max-h-[calc(100dvh-5rem)] w-80 origin-top-right overflow-y-auto rounded-xl p-4 text-xs animate-in fade-in zoom-in-[0.97] duration-150">
                     <div className="mb-2 font-semibold text-cream">Raccourcis</div>
                     {[
-                        ['Espace', 'Défilement auto'],
+                        ['Espace', 'Lancer / arrêter le défilement'],
                         ['↑ / ↓', 'Vitesse du défilement'],
                         ['← / →', 'Morceau précédent / suivant'],
                         ['Page ↑ / ↓', 'Tourner la page (au bout : morceau d\'à côté)'],
-                        ['Clic sur une ligne', 'Pendant le suivi de la vidéo : recaler les paroles sur ce qu\'on entend'],
+                        ['Clic sur une ligne', 'Musique en cours : aller à cette ligne'],
                         ['+ / −', 'Taille du texte'],
                         ['T', 'Transposer d\'un demi-ton'],
                         ['M', 'Métronome'],
@@ -249,8 +255,7 @@ export default function StageMode({ songs, index, onIndexChange, onClose, transp
                     // pan-y : le navigateur garde le défilement vertical et le zoom, le geste horizontal est pour nous
                     'relative z-10 flex min-h-0 flex-1 flex-col touch-pan-y touch-pinch-zoom animate-in fade-in duration-200',
                     dir > 0 && 'slide-in-from-right-4',
-                    dir < 0 && 'slide-in-from-left-4',
-                    current && 'pb-16'
+                    dir < 0 && 'slide-in-from-left-4'
                 )}
             >
                 {song.notes ? (
@@ -274,6 +279,7 @@ export default function StageMode({ songs, index, onIndexChange, onClose, transp
                         bpm={bpm}
                         transpose={transposeFor ? transposeFor(song) : song.transpose || 0}
                         onSaveTranspose={onSaveTranspose ? (steps) => onSaveTranspose(song, steps) : undefined}
+                        onSaveBpm={onSaveBpm ? (value) => onSaveBpm(song, value) : undefined}
                         saveLabel={saveLabel}
                         onPageEnd={go}
                     />

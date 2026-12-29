@@ -25,7 +25,7 @@ import {
     Pencil, Trash2, Music, MessageSquare, Mic2, ListMusic, Maximize2, PenLine,
     MoreHorizontal, Printer, Copy, Check, AlertTriangle, GripVertical, CalendarPlus, CalendarClock, BookOpen,
 } from 'lucide-react';
-import { useRepertoireV2, tempoOf, transposeOf, saveTransposeOf, statusOf, useKeyName } from '@/lib/repertoire';
+import { useRepertoireV2, updateSong, tempoOf, transposeOf, saveTransposeOf, statusOf, useKeyName } from '@/lib/repertoire';
 import { canEditSongs } from '@/lib/groups';
 import { keepSame, keepSameMap, useRefreshOnReturn } from '@/lib/refresh';
 
@@ -878,6 +878,11 @@ export default function ConcertDetail({ concert, onBack, onRefresh, groups, user
                         setStage((st) => st && ({ ...st, songs: st.songs.map((x) => (x.id === song.id ? { ...x, transpose: steps } : x)) }));
                         setTick((t) => t + 1);
                     }}
+                    onSaveBpm={v2 && canSongs(stage.songs[stage.index]?.group_id) ? async (song, bpm) => {
+                        const { error } = await updateSong(song.id, { bpm });
+                        if (error) { await notice({ title: 'Tempo non enregistré', description: error.message }); return; }
+                        setStage((st) => st && ({ ...st, songs: st.songs.map((x) => (x.id === song.id ? { ...x, bpm } : x)) }));
+                    } : undefined}
                     saveLabel={v2 ? 'Pour le groupe' : 'Mémoriser'}
                 />
             )}

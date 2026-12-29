@@ -8,6 +8,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { usePlayer } from '@/app/contexts/PlayerContext';
 import { Play, Pause, X, Volume2 } from 'lucide-react';
+import { cn } from '@/lib/utils';
 
 let ytPromise = null;
 function loadYT() {
@@ -32,7 +33,7 @@ function fmt(s) {
 }
 
 export default function MiniPlayer() {
-    const { current, isPlaying, close, setIsPlaying, apiRef } = usePlayer();
+    const { current, isPlaying, close, pause, resume, onPlayerState, order, apiRef, docked } = usePlayer();
     const frameRef = useRef(null);
     const playerRef = useRef(null);
     const [time, setTime] = useState(0);
@@ -52,14 +53,29 @@ export default function MiniPlayer() {
                     events: {
                         onReady: (e) => {
                             const p = e.target;
-                            apiRef.current = { time: () => p.getCurrentTime?.() || 0, duration: () => p.getDuration?.() || 0 };
+                            // après un saut, YouTube donne encore l'ancienne position un
+                            // instant : on annonce la nouvelle tant qu'il n'y est pas
+                            let jump = null;
+                            apiRef.current = {
+                                time: () => {
+                                    const t = p.getCurrentTime?.() || 0;
+                                    if (jump && (Math.abs(t - jump.t) < 1 || performance.now() - jump.at > 2500)) jump = null;
+                                    return jump ? jump.t : t;
+                                },
+                                duration: () => p.getDuration?.() || 0,
+                                seek: (t) => { jump = { t, at: performance.now() }; p.seekTo?.(t, true); setTime(t); },
+                                videoId: () => p.getVideoData?.()?.video_id || '',
+                                state: () => p.getPlayerState?.(),
+                                play: () => p.playVideo?.(),
+                                pause: () => p.pauseVideo?.(),
+                            };
                             e.target.setVolume(volume);
-                            e.target.playVideo();
+                            if (order.current.want) e.target.playVideo();
                             setDuration(e.target.getDuration() || 0);
                         },
                         onStateChange: (e) => {
-                            if (e.data === 1) { setIsPlaying(true); setDuration(e.target.getDuration() || 0); }
-                            else if (e.data === 2 || e.data === 0) setIsPlaying(false);
+                            if (e.data === 1) { onPlayerState(true); setDuration(e.target.getDuration() || 0); }
+                            else if (e.data === 2 || e.data === 0) onPlayerState(false);
                         },
                     },
                 });
@@ -89,10 +105,8 @@ export default function MiniPlayer() {
     if (!current) return null;
 
     const toggle = () => {
-        const p = playerRef.current;
-        if (!p) return;
-        if (isPlaying) p.pauseVideo();
-        else p.playVideo();
+        if (isPlaying) pause();
+        else resume();
     };
     const seek = (v) => { playerRef.current?.seekTo(Number(v), true); setTime(Number(v)); };
     const changeVol = (v) => { setVolume(Number(v)); playerRef.current?.setVolume(Number(v)); };
@@ -104,14 +118,36 @@ export default function MiniPlayer() {
     };
 
     return (
-        <div className="surface-rail animate-in slide-in-from-bottom-2 fixed bottom-[calc(3.75rem+env(safe-area-inset-bottom))] left-0 right-0 z-50 flex items-center gap-3 border-t border-white/10 px-3 py-2 duration-300 md:bottom-0 md:left-[240px] md:px-5">
+        <div
+            data-mini-player
+            // une fenêtre ouverte (Dialog) coupe les clics du reste de la page : pas ceux d'ici
+            className={cn(
+                'pointer-events-auto fixed z-[60] [&_svg]:pointer-events-none', // l'icône change au clic : c'est le bouton qui compte
+                docked
+                    // mode scène : seulement la vidéo, dans un coin (elle doit rester visible)
+                    ? 'group/dock right-3 top-[4.75rem]'
+                    : 'surface-rail animate-in slide-in-from-bottom-2 bottom-[calc(3.75rem+env(safe-area-inset-bottom))] left-0 right-0 flex items-center gap-3 border-t border-white/10 px-3 py-2 duration-300 md:bottom-0 md:left-[240px] md:px-5 '
+                        // grand écran : carte en bas à gauche, sous le menu ; toute la hauteur reste aux paroles
+                        + 'corner:bottom-[4.75rem] corner:left-3 corner:right-auto corner:w-[216px] corner:flex-wrap corner:gap-x-2 corner:gap-y-2.5 corner:rounded-xl corner:border corner:p-2.5'
+            )}
+        >
             {/* Vignette vidéo (visible = conforme CGU YouTube) */}
-            <div className="relative h-12 w-20 shrink-0 overflow-hidden rounded-md bg-black">
+            <div className={cn('relative shrink-0 overflow-hidden rounded-md bg-black', docked ? 'h-14 w-24 ring-1 ring-white/15 md:h-[81px] md:w-36' : 'h-12 w-20 corner:h-[110px] corner:w-full')}>
                 <div ref={frameRef} className="pointer-events-none h-full w-full" />
             </div>
 
+            {docked ? (
+                <div className="mt-1 flex justify-end gap-1 opacity-0 transition-opacity duration-150 focus-within:opacity-100 group-hover/dock:opacity-100 pointer-coarse:opacity-100">
+                    <button type="button" onClick={toggle} className="flex h-7 w-7 items-center justify-center rounded-md bg-white/10 text-cream hover:bg-white/20" aria-label={isPlaying ? 'Pause' : 'Lecture'}>
+                        {isPlaying ? <Pause className="h-3.5 w-3.5" /> : <Play className="h-3.5 w-3.5" />}
+                    </button>
+                    <button type="button" onClick={stop} className="flex h-7 w-7 items-center justify-center rounded-md bg-white/10 text-cream hover:bg-white/20" aria-label="Arrêter la musique">
+                        <X className="h-3.5 w-3.5" />
+                    </button>
+                </div>
+            ) : <>
             {/* Titre / artiste */}
-            <div className="hidden min-w-0 sm:flex sm:w-44 sm:flex-col">
+            <div className="hidden min-w-0 sm:flex sm:w-44 sm:flex-col corner:w-[calc(100%-2.5rem)]">
                 <span className="truncate text-sm font-semibold text-cream">{current.title}</span>
                 <span className="truncate font-mono text-[11px] text-muted-foreground">{current.artist}</span>
             </div>
@@ -119,27 +155,27 @@ export default function MiniPlayer() {
             {/* Play / pause */}
             <button
                 onClick={toggle}
-                className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-signal text-console transition hover:brightness-110"
+                className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-signal corner:order-2 corner:h-8 corner:w-8 text-console transition hover:brightness-110"
                 aria-label={isPlaying ? 'Pause' : 'Lecture'}
             >
                 {isPlaying ? <Pause className="h-4 w-4" /> : <Play className="h-4 w-4" />}
             </button>
 
             {/* Progression */}
-            <span className="hidden font-mono text-[11px] tabular-nums text-muted-foreground sm:inline">{fmt(time)}</span>
+            <span className="hidden font-mono text-[11px] tabular-nums text-muted-foreground sm:inline corner:order-4">{fmt(time)}</span>
             <input
                 type="range"
                 min={0}
                 max={duration || 0}
                 value={time}
                 onChange={(e) => seek(e.target.value)}
-                className="h-1 flex-1 cursor-pointer accent-signal"
+                className="h-1 min-w-0 flex-1 cursor-pointer accent-signal corner:order-3"
                 aria-label="Position de lecture"
             />
-            <span className="hidden font-mono text-[11px] tabular-nums text-muted-foreground sm:inline">{fmt(duration)}</span>
+            <span className="hidden font-mono text-[11px] tabular-nums text-muted-foreground sm:inline corner:hidden">{fmt(duration)}</span>
 
             {/* Volume */}
-            <div className="hidden items-center gap-1.5 md:flex">
+            <div className="hidden items-center gap-1.5 md:flex corner:order-5 corner:w-full corner:gap-3 corner:px-2">
                 <Volume2 className="h-4 w-4 text-muted-foreground" />
                 <input
                     type="range"
@@ -147,7 +183,7 @@ export default function MiniPlayer() {
                     max={100}
                     value={volume}
                     onChange={(e) => changeVol(e.target.value)}
-                    className="h-1 w-20 cursor-pointer accent-signal"
+                    className="h-1 w-20 cursor-pointer corner:min-w-0 corner:flex-1 accent-signal"
                     aria-label="Volume"
                 />
             </div>
@@ -160,6 +196,7 @@ export default function MiniPlayer() {
             >
                 <X className="h-4 w-4" />
             </button>
+            </>}
         </div>
     );
 }

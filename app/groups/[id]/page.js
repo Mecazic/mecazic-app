@@ -34,7 +34,7 @@ import { localDay, isOver } from '@/lib/when';
 import { collapseOut } from '@/lib/motion';
 import { 
     isCreator, canEditSongs, roleLabel, setCanEditSongs, deleteGroup, deleteGroupPrompt,
-    requestToJoin, removeRequest, acceptRequest, rejoinOwnGroup, leaveGroupText,
+    requestToJoin, removeRequest, acceptRequest, removeMember, rejoinOwnGroup, leaveGroupText,
 } from '@/lib/groups';
 
 const GROUP_COLORS = [
@@ -261,6 +261,19 @@ function GroupView() {
     // donnée par le créateur arrive sans se reconnecter
     const canSongs = canEditSongs(group, user, members.find((m) => m.id === user.id)?.role);
 
+    const handleRemoveMember = async (member) => {
+        const ok = await confirm({
+            title: `Retirer ${member.username} du groupe ?`,
+            description: 'Cette personne ne pourra plus réserver la salle pour ce groupe ni modifier ses morceaux. Pour revenir, elle devra refaire une demande.',
+            actionLabel: 'Retirer',
+            destructive: true,
+        });
+        if (!ok) return;
+        const failure = await removeMember(id, member.id).catch(() => 'Erreur inattendue — réessaie.');
+        if (failure) await notice({ title: 'Le membre n\'a pas été retiré', description: failure });
+        await fetchAll();
+    };
+
     const toggleSongs = async (member) => {
         const allowed = !canEditSongs(group, member, member.role);
         const setRole = (role) => setMembers((list) => list.map((m) => (m.id === member.id ? { ...m, role } : m)));
@@ -403,6 +416,12 @@ function GroupView() {
             writeLocal(`transpose:${song.id}`, steps);
             setRepertoire((list) => [...list]); // re-rendu
         }
+    };
+
+    const saveBpm = async (song, bpm) => {
+        const { error } = await updateSong(song.id, { bpm });
+        if (error) { await notice({ title: 'Tempo non enregistré', description: error.message }); return; }
+        patchSong({ id: song.id, bpm });
     };
 
     const openStage = (songs, index = 0) => {
@@ -795,6 +814,7 @@ function GroupView() {
                                                 <Avatar name={m.username} size={34} />
                                                 <span className="min-w-0 truncate font-medium text-cream">{m.username}</span>
                                                 {creator && m.id !== user.id ? (
+                                                    <>
                                                     <button
                                                         type="button"
                                                         role="switch"
@@ -809,6 +829,17 @@ function GroupView() {
                                                             <span className="h-4 w-4 rounded-full bg-cream transition-transform duration-150 group-aria-checked/sw:translate-x-4" />
                                                         </span>
                                                     </button>
+                                                    <Button
+                                                        size="icon-sm"
+                                                        variant="ghost"
+                                                        className="-mx-1.5 shrink-0 text-muted-foreground hover:bg-vu/10 hover:text-vu"
+                                                        onClick={() => handleRemoveMember(m)}
+                                                        title="Retirer du groupe"
+                                                        aria-label={`Retirer ${m.username} du groupe`}
+                                                    >
+                                                        <X className="h-4 w-4" />
+                                                    </Button>
+                                                    </>
                                                 ) : (
                                                     <span className="ml-auto shrink-0 text-xs text-muted-foreground">{roleLabel(group, m)}</span>
                                                 )}
@@ -950,6 +981,7 @@ function GroupView() {
                             onClose={() => setStage(null)}
                             transposeFor={transposeFor}
                             onSaveTranspose={canSongs || !v2 ? saveTranspose : undefined}
+                            onSaveBpm={canSongs && v2 ? saveBpm : undefined}
                             saveLabel={v2 ? 'Pour le groupe' : 'Mémoriser'}
                             accent={group.color}
                         />

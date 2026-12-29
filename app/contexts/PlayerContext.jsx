@@ -11,23 +11,58 @@ const PlayerContext = createContext(null);
 export function PlayerProvider({ children }) {
     const [current, setCurrent] = useState(null); // { videoId, title, artist }
     const [isPlaying, setIsPlaying] = useState(false);
-    // Le MiniPlayer y range { time(), duration() } quand YouTube est prêt :
-    // lecture de la position sans re-rendu (grille calée sur la musique)
+    // Le MiniPlayer y range { time(), duration(), seek(), play(), pause() } quand
+    // YouTube est prêt : position lue sans re-rendu (grille calée sur la musique)
     const apiRef = useRef(null);
+
+    const [docked, setDocked] = useState(false); // mode scène : la barre devient une vignette
+    const currentId = current?.videoId;
+
+    // Le dernier bouton pressé fait foi. YouTube répond en retard (« en lecture »
+    // juste après une pause…) : pendant 1,5 s ses réponses contraires sont
+    // ignorées, puis on vérifie qu'il a bien obéi.
+    const order = useRef({ want: false, at: 0, timer: null });
+    const command = useCallback((want) => {
+        const o = order.current;
+        clearTimeout(o.timer);
+        o.want = want;
+        o.at = performance.now();
+        const send = () => (want ? apiRef.current?.play() : apiRef.current?.pause());
+        send();
+        setIsPlaying(want);
+        o.timer = setTimeout(() => {
+            const state = apiRef.current?.state();
+            if ((want && state === 2) || (!want && (state === 1 || state === 3))) send();
+        }, 1500);
+    }, []);
+    const pause = useCallback(() => command(false), [command]);
+    const resume = useCallback(() => command(true), [command]);
+    // YouTube annonce lecture (true) ou pause / fin (false)
+    const onPlayerState = useCallback((on) => {
+        const o = order.current;
+        if (on === o.want) { setIsPlaying(on); o.started = o.started || on; return; }
+        const recent = performance.now() - o.at < 1500;
+        if (on && (recent || !o.started)) apiRef.current?.pause(); // arrêtée avant même d'avoir démarré
+        else if (!recent) { o.want = on; setIsPlaying(on); } // touche média du clavier, fin du morceau
+    }, []);
 
     const play = useCallback((track) => {
         if (!track?.videoId) return;
+        if (track.videoId === currentId) { resume(); return; } // déjà chargée : on reprend
+        order.current.started = false;
         setCurrent(track);
-        setIsPlaying(true);
-    }, []);
+        resume();
+    }, [currentId, resume]);
 
     const close = useCallback(() => {
+        clearTimeout(order.current.timer);
+        order.current.want = false;
         setCurrent(null);
         setIsPlaying(false);
     }, []);
 
     return (
-        <PlayerContext.Provider value={{ current, isPlaying, play, close, setIsPlaying, apiRef }}>
+        <PlayerContext.Provider value={{ current, isPlaying, play, pause, resume, onPlayerState, order, close, apiRef, docked, setDocked }}>
             {children}
         </PlayerContext.Provider>
     );

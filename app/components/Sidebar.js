@@ -2,6 +2,7 @@
 
 import { useState, useEffect, useLayoutEffect, useRef } from 'react';
 import { useAuth } from '@/app/contexts/AuthContext';
+import { usePlayer } from '@/app/contexts/PlayerContext';
 import { supabase } from '@/lib/supabase';
 import { readCache, writeCache } from '@/lib/pagecache';
 import Link from 'next/link';
@@ -28,6 +29,7 @@ let lastMark = null;
 
 export default function Sidebar() {
     const { profile, signOut } = useAuth();
+    const { current } = usePlayer(); // le mini-lecteur prend la place des prochains concerts
     const pathname = usePathname();
     // la barre est recréée à chaque page : on repart des derniers concerts connus
     const cacheKey = profile?.id ? `sidebar:${profile.id}` : '';
@@ -131,7 +133,7 @@ export default function Sidebar() {
 
                 {/* Prochains concerts */}
                 {upcomingConcerts.length > 0 && (
-                    <div className="pt-4 [@media(max-height:560px)]:hidden">
+                    <div className={cn('pt-4 [@media(max-height:560px)]:hidden', current && 'corner:hidden')}>
                         <div className="mb-1 px-3 text-xs font-medium text-muted-foreground">
                             Prochains concerts
                         </div>

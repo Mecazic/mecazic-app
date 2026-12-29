@@ -9,7 +9,16 @@
 //   posé en data-li ; facultatif
 
 import { cn } from '@/lib/utils';
-import { wordsOf } from '@/lib/chords';
+import { wordsOf, sectionKind } from '@/lib/chords';
+
+// Chaque partie a sa teinte ; seul le refrain (ambre) doit ressortir de loin.
+const KIND = {
+    chorus: { box: 'border-signal/60 bg-signal/[0.045]', text: 'text-signal', dot: 'bg-signal' },
+    verse: { box: 'border-[#8299B0]/40 bg-[#8299B0]/[0.045]', text: 'text-[#9DB0C3]', dot: 'bg-[#8299B0]' },
+    pre: { box: 'border-[#8CAA8A]/40 bg-[#8CAA8A]/[0.045]', text: 'text-[#A3BDA1]', dot: 'bg-[#8CAA8A]' },
+    bridge: { box: 'border-[#A08FC0]/45 bg-[#A08FC0]/[0.055]', text: 'text-[#B7A9D2]', dot: 'bg-[#A08FC0]' },
+    other: { box: 'border-white/15 bg-white/[0.02]', text: 'text-muted-foreground', dot: 'bg-muted-foreground/60' },
+};
 
 export default function SheetBody({ sheet, tx = (c) => c, showChords = true, lineIndex = null, fontSize }) {
     const renderLine = (line, key) => {
@@ -48,7 +57,7 @@ export default function SheetBody({ sheet, tx = (c) => c, showChords = true, lin
         const hasChords = showChords && line.segments.some((s) => s.chord);
         // repère des paroles synchronisées ; la ligne chantée reçoit data-current
         const li = lineIndex?.get(line);
-        const sung = '-mx-[0.35em] rounded-md px-[0.35em] transition-[background-color,box-shadow] duration-300 data-[current]:bg-white/[0.07] data-[current]:shadow-[inset_3px_0_0_var(--signal)]';
+        const sung = '-mx-[0.35em] rounded-md px-[0.35em] transition-[background-color,box-shadow] duration-150 data-[current]:bg-white/[0.07] data-[current]:shadow-[inset_3px_0_0_var(--signal)]';
         if (!hasChords) {
             return (
                 <div key={key} data-li={li} className={cn('mb-[0.2em] whitespace-pre-wrap leading-[1.45] text-cream/95', sung)}>
@@ -86,27 +95,30 @@ export default function SheetBody({ sheet, tx = (c) => c, showChords = true, lin
                 .map((sec, i) => [sec, i])
                 // paroles seules : une section faite uniquement d'accords (intro, solo) disparaît
                 .filter(([sec]) => showChords || sec.lines.some((l) => l.comment || (!l.empty && !l.chordOnly)))
-                .map(([sec, i], si) => (
+                .map(([sec, i], si) => {
+                const kind = KIND[sectionKind(sec)];
+                return (
                 <section
                     key={i}
                     data-sec={i} // repère pour la navigation par section
                     className={cn(
                         si > 0 && 'mt-[1.05em]',
-                        sec.chorus && 'rounded-r-lg border-l-2 border-signal/60 bg-signal/[0.045] py-[0.45em] pl-[0.85em] pr-2'
+                        kind && cn('rounded-r-lg border-l-2 py-[0.45em] pl-[0.85em] pr-2', kind.box)
                     )}
                 >
                     {sec.label && (
                         <div className={cn(
                             'mb-[0.45em] flex items-center gap-2 text-[0.62em] font-semibold uppercase tracking-[0.16em]',
-                            sec.chorus ? 'text-signal' : 'text-muted-foreground'
+                            kind?.text
                         )}>
-                            <span className={cn('h-1.5 w-1.5 rounded-full', sec.chorus ? 'bg-signal' : 'bg-muted-foreground/60')} />
+                            <span className={cn('h-1.5 w-1.5 rounded-full', kind?.dot)} />
                             {sec.label}
                         </div>
                     )}
                     {sec.lines.map((ln, li) => renderLine(ln, li))}
                 </section>
-            ))}
+                );
+            })}
         </div>
     );
 }

@@ -13,10 +13,10 @@
 // - `stage` : mode scène plein écran (gros texte, barre en bas, raccourcis)
 
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Minus, Plus, RotateCcw, Play, Pause, Save, Check, Loader2, Grid3x3, Printer, AudioLines, Copy, X, SlidersHorizontal } from 'lucide-react';
+import { Minus, Plus, RotateCcw, Play, Pause, Save, Check, Loader2, Grid3x3, Printer, AudioLines, Copy, X, Timer, Headphones } from 'lucide-react';
 import { usePlayerOptional } from '@/app/contexts/PlayerContext';
 import { findSyncedLyrics } from '@/lib/music';
-import { alignLyrics, usableAlignment, indexAt } from '@/lib/lyricsync';
+import { alignLyrics, usableAlignment, indexAt, timeOfLine } from '@/lib/lyricsync';
 import PrintPortal from '@/app/components/PrintPortal';
 import SheetBody from '@/app/components/SheetBody';
 import ChordDiagram, { PianoDiagram, BassDiagram, DiagramStrip } from '@/app/components/ChordDiagram';
@@ -28,6 +28,7 @@ import { useMetronome } from '@/lib/metronome';
 
 const SIZES = [13, 15, 17, 20, 24, 28, 34, 40];
 const RATES = [0.5, 0.75, 1, 1.25, 1.5, 2, 2.5];
+const clampBpm = (n) => Math.max(30, Math.min(300, Math.round(n)));
 
 function Pill({ children, className }) {
     return (
@@ -55,6 +56,30 @@ function IconBtn({ label, onClick, children, active, disabled }) {
     );
 }
 
+// Tempo : on clique sur le chiffre, on tape, Entrée (ou clic ailleurs) valide
+function BpmInput({ value, onCommit, dim }) {
+    const [draft, setDraft] = useState(null); // null = pas en train de taper
+    const commit = () => {
+        if (draft) onCommit(clampBpm(Number(draft)));
+        setDraft(null);
+    };
+    return (
+        <input
+            type="text"
+            inputMode="numeric"
+            maxLength={3}
+            value={draft ?? value}
+            onFocus={(e) => { setDraft(String(value)); const el = e.currentTarget; requestAnimationFrame(() => el.select()); }}
+            onChange={(e) => setDraft(e.target.value.replace(/\D/g, ''))}
+            onBlur={commit}
+            onKeyDown={(e) => { if (e.key === 'Enter') e.currentTarget.blur(); }}
+            aria-label="Tempo en BPM"
+            title="Cliquer pour taper le tempo (30 à 300)"
+            className={cn('h-7 w-9 pointer-coarse:h-9 cursor-text rounded-md bg-white/[0.06] text-center font-mono text-[11px] font-semibold text-cream outline-none transition-colors hover:bg-white/[0.1] focus:bg-white/[0.12] focus:ring-2 focus:ring-ring/60', dim && 'text-muted-foreground')}
+        />
+    );
+}
+
 export default function ChordSheet({
     source,
     songKey = '',
@@ -65,6 +90,7 @@ export default function ChordSheet({
     artist = '',
     transpose = 0,
     onSaveTranspose,
+    onSaveBpm, // (bpm) => Promise : enregistre le tempo pour le groupe
     saveLabel = 'Pour le groupe',
     stage = false,
     onPageEnd = null, // mode scène : « page suivante » en bas de la grille → morceau suivant (d = 1 / -1)
@@ -90,7 +116,20 @@ export default function ChordSheet({
 
     // métronome : tempo du morceau (100 par défaut), ajustable pour travailler plus lentement
     const [tempo, setTempo] = useState(bpm || 100);
-    useEffect(() => { setTempo(bpm || 100); }, [bpm]);
+    // ÷2 / ×2 : même vitesse, comptée autrement ; le défilement Auto ne change donc pas
+    const [feel, setFeel] = useState(1);
+    useEffect(() => { setTempo(bpm || 100); setFeel(1); }, [bpm]);
+    const typeTempo = (n) => {
+        if (bpm && n === Math.round(bpm / 2)) setFeel(0.5);
+        else if (bpm && n === bpm * 2) setFeel(2);
+        else setFeel(1);
+        setTempo(n);
+    };
+    const [savingBpm, setSavingBpm] = useState(false);
+    const saveBpm = async () => {
+        setSavingBpm(true);
+        try { await onSaveBpm(tempo); } catch { /* le parent affiche l'erreur */ } finally { setSavingBpm(false); }
+    };
     const metro = useMetronome(tempo);
     const [printing, setPrinting] = useState(false);
     const [steps, setSteps] = useState(transpose || 0);
@@ -102,81 +141,106 @@ export default function ChordSheet({
     const [lyricsOnly, setLyricsOnly] = useLocalState('sheet:lyricsOnly', false);
     const [simple, setSimple] = useLocalState('sheet:simple', false); // accords simplifiés (débutants)
     const [latinPref, setLatinPref] = useLocalState('sheet:latin', null); // Do Ré Mi ; null = comme la grille est écrite
-    const [showTools, setShowTools] = useLocalState('sheet:tools', false); // réglages dépliés (écran bas, téléphone)
     const [showDiagrams, setShowDiagrams] = useLocalState('sheet:diagrams', false);
     const [instrument, setInstrument] = useLocalState('sheet:instrument', 'guitar'); // guitar | piano | bass | ukulele
-    const [scrolling, setScrolling] = useState(false);
+    // Défilement : 'manual' (vitesse choisie), 'auto' (minutage des paroles, sans
+    // musique), 'music' (suit la vidéo qui joue) ; null = arrêté
+    const [mode, setMode] = useState(null);
     const [rateIdx, setRateIdx] = useState(2);
+    const [autoRate, setAutoRate] = useState(100); // % de la vitesse du morceau, par pas de 5
     const [savingKey, setSavingKey] = useState('idle'); // idle | saving | saved
     const scrollRef = useRef(null);
 
-    // Défilement calé sur la musique : la vidéo du morceau joue dans le mini-lecteur
+    // Un seul des trois à la fois. La musique du morceau joue ⇔ mode « Écouter » ;
+    // lancer Défiler ou Auto la met en pause, la relancer les arrête.
     const player = usePlayerOptional();
     const musicMatch = Boolean(videoId && player?.current?.videoId === videoId);
-    const [followPref, setFollowPref] = useLocalState('sheet:followMusic', true);
-    const followMusic = musicMatch && followPref;
+    const playing = Boolean(musicMatch && player.isPlaying);
     const apiRef = player?.apiRef;
+    useEffect(() => { setMode((m) => (playing ? 'music' : m === 'music' ? null : m)); }, [playing]);
 
-    // Paroles synchronisées (LRCLIB) : la grille avance ligne par ligne avec la
-    // vidéo et la ligne chantée est surlignée ; sinon, proportion du morceau.
-    const syncKey = followMusic && title && artist ? `${videoId}|${title}|${artist}` : '';
+    // Durée réelle du clip : c'est elle qui désigne la bonne version des paroles
+    // minutées (la fiche peut porter celle d'une version acoustique, live…)
+    const [clipDuration, setClipDuration] = useLocalState(`clip:duration:${videoId || 'none'}`, 0);
+    const [clipTimeout, setClipTimeout] = useState(false);
+    useEffect(() => {
+        if (!musicMatch || clipDuration) return undefined;
+        let tries = 0;
+        const t = setInterval(() => {
+            const api = apiRef.current;
+            const d = api?.videoId() === videoId ? Math.round(api.duration()) : 0;
+            tries += 1;
+            if (d) setClipDuration(d);
+            else if (tries > 32) setClipTimeout(true); // 8 s : on se contente de la fiche
+            else return;
+            clearInterval(t);
+        }, 250);
+        return () => clearInterval(t);
+    }, [musicMatch, clipDuration, videoId, apiRef, setClipDuration]);
+    const songDuration = clipDuration || duration || null;
+    const durationKnown = Boolean(clipDuration) || !musicMatch || clipTimeout;
+
+    // Paroles minutées (LRCLIB) ; sans elles, proportion de la durée du morceau
+    const syncKey = !compact && title && artist ? `${title}|${artist}|${songDuration}` : '';
     const [synced, setSynced] = useState(null); // { key, lines | null }
     useEffect(() => {
-        if (!syncKey || !scrolling) return undefined;
+        if (!syncKey || !durationKnown) return undefined;
         let cancelled = false;
-        const d = apiRef?.current?.duration() || duration || null;
-        findSyncedLyrics({ title, artist, duration: d }).then((res) => {
-            if (!cancelled) setSynced({ key: syncKey, lines: res?.lines || null });
+        findSyncedLyrics({ title, artist, duration: songDuration }).then((res) => {
+            if (!cancelled) setSynced({ key: syncKey, lines: res?.lines || null, duration: res?.duration || null });
         });
         return () => { cancelled = true; };
-    }, [syncKey, scrolling, title, artist, duration, apiRef]);
+    }, [syncKey, durationKnown, title, artist, songDuration]);
+    // clip monté autrement que la version des paroles : le calage ne peut pas être exact
+    const otherCut = Boolean(clipDuration && synced?.key === syncKey && synced.duration && Math.abs(synced.duration - clipDuration) > 3);
+    const syncLoading = Boolean(syncKey) && synced?.key !== syncKey;
     const syncMap = useMemo(() => {
         if (!synced || synced.key !== syncKey || !synced.lines) return null;
         const map = alignLyrics(lyricLines.texts, synced.lines);
         return usableAlignment(map, synced.lines) ? map : null;
     }, [synced, syncKey, lyricLines]);
-    const syncRef = useRef(null);
-    useEffect(() => { syncRef.current = syncMap; }, [syncMap]);
-    // Décalage vidéo / paroles (clip avec une intro plus longue que la version
-    // studio…) : réglé à la main par pas de 0,5 s, retenu pour chaque vidéo.
-    const [syncOffset, setSyncOffset] = useLocalState(`sync:offset:${videoId || 'none'}`, 0);
+    const syncRef = useRef({ map: null, loading: false });
+    useEffect(() => { syncRef.current = { map: syncMap, loading: syncLoading }; }, [syncMap, syncLoading]);
+
+    // Décalage vidéo / paroles (clip monté autrement que le disque) : seulement par
+    // les boutons ± 0,5 s, jamais en cliquant une ligne. Retenu pour chaque vidéo.
+    const [syncOffset, setSyncOffset] = useLocalState(`sync:adjust:${videoId || 'none'}`, 0);
     const offsetRef = useRef(0);
     useEffect(() => { offsetRef.current = Number(syncOffset) || 0; }, [syncOffset]);
-    // jusqu'à ±90 s : certains clips ont une longue intro filmée
     const nudgeOffset = (delta) => setSyncOffset((o) => Math.max(-90, Math.min(90, Math.round(((Number(o) || 0) + delta) * 10) / 10)));
-    // Recaler d'un geste : pendant le suivi, toucher la ligne qu'on entend
-    // chanter → le décalage est réglé pour qu'elle commence maintenant (clip avec
-    // une longue intro, version LRCLIB décalée…). Les ± affinent ensuite.
-    const [resynced, setResynced] = useState(false);
-    const resyncTimer = useRef(null);
-    useEffect(() => () => clearTimeout(resyncTimer.current), []);
-    const tapSync = Boolean(followMusic && syncMap && scrolling);
-    const resyncAt = (e) => {
-        if (!tapSync) return;
-        const node = e.target.closest?.('[data-li]');
-        const map = syncRef.current;
-        const api = apiRef?.current;
-        if (!node || !map || !api) return;
-        const li = Number(node.getAttribute('data-li'));
-        const hits = map.filter((m) => m.li === li);
-        if (!hits.length) return;
-        // la ligne écrite une fois peut être chantée plusieurs fois (refrain) :
-        // on prend le passage le plus proche de l'endroit où on en est
-        const now = api.time();
-        const off = offsetRef.current;
-        const best = hits.reduce((a, c) => (Math.abs(c.t + off - now) < Math.abs(a.t + off - now) ? c : a));
-        // arrondi vers le bas : le temps corrigé tombe sur la ligne, jamais juste avant.
-        // Plus de 90 s d'écart : un toucher par mégarde, on garde le réglage.
-        const next = Math.floor((now - best.t) * 10) / 10;
-        if (Math.abs(next) > 90) return;
-        offsetRef.current = next;
-        setSyncOffset(next);
-        setResynced(true);
-        clearTimeout(resyncTimer.current);
-        resyncTimer.current = setTimeout(() => setResynced(false), 1600);
-    };
-    const tapClass = tapSync && '[&_[data-li]]:cursor-pointer [&_[data-li]]:rounded-md [&_[data-li]:hover]:bg-white/[0.05]';
     const offsetLabel = !syncOffset ? '±0 s' : `${syncOffset > 0 ? '+' : '−'}${Math.abs(syncOffset).toLocaleString('fr-FR', { minimumFractionDigits: 1 })} s`;
+
+    // Défilement Auto : avance dans le minutage des paroles, au tempo choisi
+    const clock = useRef(0);
+    const autoSpeed = (autoRate / 100) * (bpm ? tempo / (bpm * feel) : 1);
+    const speedRef = useRef(1);
+    useEffect(() => { speedRef.current = autoSpeed; }, [autoSpeed]);
+
+    const topOf = (node) => {
+        const el = scrollRef.current;
+        return node.getBoundingClientRect().top - el.getBoundingClientRect().top + el.scrollTop;
+    };
+    // Aller à une ligne : la musique s'y place, comme sur Spotify
+    const canSeek = musicMatch && (mode === 'music' || !mode);
+    const goToLine = (node) => {
+        const { map, loading } = syncRef.current;
+        const api = apiRef.current;
+        if (loading || !api) return;
+        const d = api.duration() || duration || 0;
+        const t = map
+            ? timeOfLine(map, Number(node.getAttribute('data-li')), api.time() - offsetRef.current)
+            : (topOf(node) / scrollRef.current.scrollHeight) * d;
+        api.seek(Math.max(0, t + (map ? offsetRef.current : 0) + 0.05));
+        player.resume();
+        setMode('music');
+    };
+    const onTapLine = (e) => {
+        if (!canSeek || window.getSelection()?.toString()) return; // texte en cours de sélection
+        const node = e.target.closest?.('[data-li]');
+        if (!node) return;
+        goToLine(node);
+    };
+    const tapClass = canSeek && '[&_[data-li]]:cursor-pointer [&_[data-li]]:rounded-md [&_[data-li]:hover]:bg-white/[0.05]';
 
     const size = SIZES[Math.min(SIZES.length - 1, Math.max(0, sizeIdx))];
     const rate = RATES[rateIdx];
@@ -237,153 +301,162 @@ export default function ChordSheet({
         [showChords, sheet, capoValue, steps, shapeKey]
     );
 
-    // ---- défilement auto (rAF, position flottante → mouvement fluide)
+    const snapRef = useRef(false);
+    // ---- défilement (rAF, position flottante → mouvement fluide)
     useEffect(() => {
-        if (!scrolling) return undefined;
         const el = scrollRef.current;
-        if (!el) return undefined;
-        const max = el.scrollHeight - el.clientHeight;
-        if (max <= 2) { setScrolling(false); return undefined; }
-        const stop = () => setScrolling(false);
-        if (followMusic) {
-            // la partie « en cours » (proportion jouée du morceau) se place vers le
-            // tiers haut de la zone ; mouvement lissé, immobile quand la vidéo est en pause
-            let pos = el.scrollTop;
-            let last = performance.now();
-            let raf = 0;
-            let marked = null; // ligne surlignée
-            const lineNode = (li) => el.querySelector(`[data-li="${li}"]`);
-            const topIn = (node) => node.getBoundingClientRect().top - el.getBoundingClientRect().top + el.scrollTop;
-            const mark = (node) => {
-                if (node === marked) return;
-                marked?.removeAttribute('data-current');
-                node?.setAttribute('data-current', '');
-                marked = node;
-            };
-            const tick = (now) => {
-                const dt = Math.min(0.1, (now - last) / 1000);
-                last = now;
-                const api = apiRef?.current;
-                const d = api?.duration() || duration || 0;
-                const map = syncRef.current;
-                const time = (api?.time() || 0) - (map ? offsetRef.current : 0);
-                let target = null;
-                if (map) {
-                    // ligne par ligne, avec glissement vers la suivante pendant qu'elle approche
-                    const i = indexAt(map, time);
-                    const node = i >= 0 ? lineNode(map[i].li) : null;
-                    if (i < 0) target = 0;
-                    else if (node) {
-                        let y = topIn(node);
-                        const next = map[i + 1];
-                        const nextNode = next && next.li > map[i].li ? lineNode(next.li) : null;
-                        if (nextNode) y += (topIn(nextNode) - y) * Math.min(1, Math.max(0, (time - map[i].t) / (next.t - map[i].t)));
-                        target = y - el.clientHeight * 0.35;
-                    }
-                    mark(node);
-                } else if (d) {
-                    target = Math.min(1, time / d) * el.scrollHeight - el.clientHeight * 0.35;
-                }
-                if (target !== null) {
-                    target = Math.max(0, Math.min(el.scrollHeight - el.clientHeight, target));
-                    pos += (target - pos) * Math.min(1, dt * 2.5);
-                    el.scrollTop = pos;
-                }
-                raf = requestAnimationFrame(tick);
-            };
-            raf = requestAnimationFrame(tick);
-            // le doigt qui glisse reprend la main ; un simple toucher sert à recaler
-            el.addEventListener('wheel', stop, { passive: true });
-            el.addEventListener('touchmove', stop, { passive: true });
-            return () => {
-                cancelAnimationFrame(raf);
-                mark(null);
-                el.removeEventListener('wheel', stop);
-                el.removeEventListener('touchmove', stop);
-            };
-        }
-        // vitesse ×1 : toute la grille défile en ~85 % de la durée du morceau
-        const base = duration ? Math.max(2, max / (duration * 0.85)) : 24 + size; // px/s
+        if (!mode || !el) return undefined;
+        const stop = () => setMode(null);
         let pos = el.scrollTop;
         let last = performance.now();
         let raf = 0;
-        const tick = (now) => {
-            const dt = Math.min(0.1, (now - last) / 1000);
-            last = now;
-            if (Math.abs(el.scrollTop - pos) > 4) pos = el.scrollTop; // saut vers une section : on repart de là
-            pos += base * rate * dt;
+        let marked = null; // ligne surlignée
+        const mark = (node) => {
+            if (node === marked) return;
+            marked?.removeAttribute('data-current');
+            node?.setAttribute('data-current', '');
+            marked = node;
+        };
+        const topIn = (node) => node.getBoundingClientRect().top - el.getBoundingClientRect().top + el.scrollTop;
+
+        // hauteur du texte chanté à l'instant `time`, en glissant d'une ligne à la suivante
+        const lineAt = (li) => el.querySelector(`[data-li="${li}"]`);
+        const heightAt = (map, time) => {
+            const i = Math.max(0, indexAt(map, time));
+            let from = i;
+            while (from > 0 && map[from - 1].li === map[i].li) from -= 1; // ligne chantée plusieurs fois de suite
+            let to = i + 1;
+            while (to < map.length && map[to].li === map[i].li) to += 1;
+            const y = topIn(lineAt(map[i].li));
+            if (to >= map.length || map[to].li < map[i].li) return y;
+            const share = (time - map[from].t) / (map[to].t - map[from].t);
+            return y + (topIn(lineAt(map[to].li)) - y) * Math.min(1, Math.max(0, share));
+        };
+
+        // allure régulière : ×1 = toute la grille en ~85 % de la durée du morceau
+        const steady = (dt, speed) => {
+            const max = el.scrollHeight - el.clientHeight;
+            pos += (songDuration ? Math.max(2, max / (songDuration * 0.85)) : 24 + size) * speed * dt;
             el.scrollTop = pos;
-            if (pos >= el.scrollHeight - el.clientHeight - 1) { setScrolling(false); return; }
+            return pos < max - 1;
+        };
+        const manualTick = (dt) => {
+            if (Math.abs(el.scrollTop - pos) > 4) pos = el.scrollTop; // saut : on repart de là
+            return steady(dt, rate);
+        };
+
+        // Auto : part aussitôt de ce qu'on a sous les yeux (jamais d'attente d'intro)
+        // et avance comme le chant. Rien n'est surligné.
+        let shift = null; // écart entre la grille et le texte chanté, fixé au départ
+        const autoTick = (dt, elapsed) => {
+            const { map } = syncRef.current;
+            if (Math.abs(el.scrollTop - pos) > 4) { pos = el.scrollTop; shift = null; }
+            if (!map) return steady(dt, speedRef.current); // minutage pas encore là, ou inexistant
+            if (shift === null) {
+                const node = [...el.querySelectorAll('[data-li]')].find((n) => topIn(n) >= pos - 2);
+                if (!node) return false;
+                clock.current = timeOfLine(map, Number(node.getAttribute('data-li')), clock.current);
+                shift = pos - heightAt(map, clock.current);
+            }
+            clock.current += elapsed * speedRef.current;
+            const max = el.scrollHeight - el.clientHeight;
+            const target = Math.max(0, Math.min(max, heightAt(map, clock.current) + shift));
+            pos += (target - pos) * Math.min(1, dt * 4);
+            el.scrollTop = pos;
+            if (clock.current > map[map.length - 1].t + 5) return false;
+            // en bas, sauf s'il faut encore remonter à un refrain écrit une seule fois
+            const i = Math.max(0, indexAt(map, clock.current));
+            return pos < max - 1 || map.slice(i).some((m) => m.li < map[i].li);
+        };
+
+        // Musique : la ligne chantée est surlignée et vient au tiers haut
+        const musicTick = (dt) => {
+            const { map, loading } = syncRef.current;
+            const api = apiRef.current;
+            if (loading || !api || api.videoId() !== videoId) return true;
+            const d = api.duration() || songDuration || 0;
+            // un quart de seconde d'avance : l'œil arrive sur la ligne avec la voix
+            const time = api.time() - (map ? offsetRef.current - 0.25 : 0);
+            let target = null;
+            if (map) {
+                const i = indexAt(map, time);
+                mark(i >= 0 ? lineAt(map[i].li) : null);
+                target = i < 0 ? 0 : heightAt(map, time) - el.clientHeight * 0.35;
+            } else if (d) target = Math.min(1, time / d) * el.scrollHeight - el.clientHeight * 0.35;
+            if (target !== null) {
+                target = Math.max(0, Math.min(el.scrollHeight - el.clientHeight, target));
+                pos += (target - pos) * (snapRef.current ? 1 : Math.min(1, dt * 2.5));
+                snapRef.current = false;
+                el.scrollTop = pos;
+            }
+            return true;
+        };
+
+        const tick = (now) => {
+            const elapsed = (now - last) / 1000;
+            last = now;
+            const dt = Math.min(0.1, elapsed);
+            const on = mode === 'manual' ? manualTick(dt) : mode === 'auto' ? autoTick(dt, elapsed) : musicTick(dt);
+            if (!on) { stop(); return; }
             raf = requestAnimationFrame(tick);
         };
         raf = requestAnimationFrame(tick);
-        // l'utilisateur reprend la main → on s'arrête
+        // l'utilisateur reprend la main → on s'arrête. En suivi, un simple toucher
+        // sert à choisir une ligne : seul le doigt qui glisse arrête.
+        const touch = mode === 'music' ? 'touchmove' : 'touchstart';
         el.addEventListener('wheel', stop, { passive: true });
-        el.addEventListener('touchstart', stop, { passive: true });
+        el.addEventListener(touch, stop, { passive: true });
         return () => {
             cancelAnimationFrame(raf);
+            mark(null);
             el.removeEventListener('wheel', stop);
-            el.removeEventListener('touchstart', stop);
+            el.removeEventListener(touch, stop);
         };
-    }, [scrolling, rate, duration, size, followMusic, apiRef]);
+    }, [mode, rate, songDuration, size, videoId, apiRef]);
 
-    // ---- sections : « Couplet 1 · Refrain · Pont », un clic pour y aller, la
-    // section en cours suit la lecture (défilement manuel, auto ou vidéo)
-    const sectionNav = useMemo(() => sheet.sections
-        .map((sec, i) => ({ i, label: sec.label, chorus: sec.chorus, shown: showChords || sec.lines.some((l) => l.comment || (!l.empty && !l.chordOnly)) }))
-        .filter((s) => s.label && s.shown), [sheet, showChords]);
-    const [activeSec, setActiveSec] = useState(-1);
-    const navRef = useRef(null);
-    useEffect(() => {
+    // Refrain suivant (raccourci R du mode scène)
+    const nextChorus = () => {
         const el = scrollRef.current;
-        if (!el || sectionNav.length < 2) return undefined;
-        let raf = 0;
-        const update = () => {
-            raf = 0;
-            const line = el.getBoundingClientRect().top + Math.min(80, el.clientHeight * 0.25);
-            // par défaut la première section (début de grille, intro courte, diagrammes au-dessus)
-            let cur = sectionNav[0].i;
-            for (const s of sectionNav) {
-                const node = el.querySelector(`[data-sec="${s.i}"]`);
-                if (node && node.getBoundingClientRect().top <= line) cur = s.i;
-            }
-            if (el.scrollTop <= 2) cur = sectionNav[0].i; // tout en haut : on commence au début
-            // tout en bas : la dernière section, même courte, est celle qu'on lit
-            if (el.scrollHeight > el.clientHeight && el.scrollTop >= el.scrollHeight - el.clientHeight - 2) cur = sectionNav[sectionNav.length - 1].i;
-            setActiveSec(cur);
-        };
-        const onScroll = () => { if (!raf) raf = requestAnimationFrame(update); };
-        raf = requestAnimationFrame(update);
-        el.addEventListener('scroll', onScroll, { passive: true });
-        return () => { el.removeEventListener('scroll', onScroll); cancelAnimationFrame(raf); };
-    }, [sectionNav]);
-    useEffect(() => {
-        // la puce active reste visible dans la rangée (sans faire défiler la page)
-        const row = navRef.current;
-        const chip = row?.querySelector(`[data-nav="${activeSec}"]`);
-        if (!row || !chip || row.scrollWidth <= row.clientWidth) return;
-        row.scrollTo({ left: Math.max(0, chip.offsetLeft - row.clientWidth / 2 + chip.offsetWidth / 2), behavior: smoothScroll() });
-    }, [activeSec]);
-    const jumpTo = (i) => {
-        const el = scrollRef.current;
-        const node = el?.querySelector(`[data-sec="${i}"]`);
-        if (!node) return;
-        const top = Math.max(0, node.getBoundingClientRect().top - el.getBoundingClientRect().top + el.scrollTop - 8);
-        if (scrolling && followMusic) setScrolling(false); // on quitte le suivi de la vidéo
-        // pendant un défilement, saut net (le défilement auto repart de là) ; sinon, glissé
-        if (scrolling) el.scrollTop = top;
+        const nodes = sheet.sections.map((s, i) => (s.chorus ? el?.querySelector(`[data-sec="${i}"]`) : null)).filter(Boolean);
+        if (!nodes.length) return;
+        const from = el.scrollTop + (canSeek ? el.clientHeight * 0.35 : 8) + 8;
+        const node = nodes.find((n) => topOf(n) > from) || nodes[0];
+        const line = canSeek && node.querySelector('[data-li]');
+        if (line) { goToLine(line); return; }
+        const top = Math.max(0, topOf(node) - 8);
+        if (mode) el.scrollTop = top; // pendant un défilement, saut net : il repart de là
         else el.scrollTo({ top, behavior: smoothScroll() });
     };
-    const nextChorus = () => {
-        const choruses = sectionNav.filter((s) => s.chorus);
-        if (choruses.length) jumpTo((choruses.find((s) => s.i > activeSec) || choruses[0]).i);
-    };
 
-    const toggleScroll = () => {
+    // Lancer un défilement : la musique s'arrête, on part de ce qui est à l'écran
+    const startScroll = (next) => {
         const el = scrollRef.current;
-        if (!scrolling && el && el.scrollTop >= el.scrollHeight - el.clientHeight - 2) el.scrollTop = 0; // relancer depuis le début
-        setScrolling((s) => !s);
+        if (!el) return;
+        clock.current = playing ? Math.max(0, (apiRef.current?.time() || 0) - offsetRef.current) : 0;
+        if (musicMatch) player.pause();
+        if (el.scrollTop >= el.scrollHeight - el.clientHeight - 2) { el.scrollTop = 0; clock.current = 0; } // fini : on reprend au début
+        if (next === 'auto') setAutoRate(100);
+        setMode(next);
     };
+    const toggleManual = () => (mode === 'manual' ? setMode(null) : startScroll('manual'));
+    const toggleAuto = () => (mode === 'auto' ? setMode(null) : startScroll('auto'));
+    // Synchro : saute à la ligne qu'on entend, et la suit
+    const syncNow = () => { snapRef.current = true; setMode('music'); };
+    const toggleMusic = () => {
+        if (playing) { player.pause(); return; }
+        player.play({ videoId, title, artist });
+        setMode('music');
+    };
+    // Espace : arrête ce qui tourne, sinon relance la musique chargée ou le défilement
+    const toggleScroll = () => {
+        if (playing) player.pause();
+        else if (mode) setMode(null);
+        else if (musicMatch) toggleMusic();
+        else startScroll('manual');
+    };
+    const faster = (d) => (mode === 'auto'
+        ? setAutoRate((r) => Math.max(50, Math.min(150, r + d * 5)))
+        : setRateIdx((i) => Math.max(0, Math.min(RATES.length - 1, i + d))));
 
     // ---- raccourcis clavier (mode scène)
     useEffect(() => {
@@ -391,8 +464,8 @@ export default function ChordSheet({
         const onKey = (e) => {
             if (e.target.closest?.('input, textarea, select, [contenteditable="true"]')) return;
             if (e.key === ' ') { e.preventDefault(); toggleScroll(); }
-            else if (e.key === 'ArrowUp') { e.preventDefault(); setRateIdx((i) => Math.min(RATES.length - 1, i + 1)); }
-            else if (e.key === 'ArrowDown') { e.preventDefault(); setRateIdx((i) => Math.max(0, i - 1)); }
+            else if (e.key === 'ArrowUp') { e.preventDefault(); faster(1); }
+            else if (e.key === 'ArrowDown') { e.preventDefault(); faster(-1); }
             else if (e.key === '+' || e.key === '=') setSizeIdx((i) => Math.min(SIZES.length - 1, i + 1));
             else if (e.key === '-' || e.key === '_') setSizeIdx((i) => Math.max(0, i - 1));
             else if (e.key.toLowerCase() === 't') setSteps((s) => (s >= 11 ? 0 : s + 1));
@@ -406,10 +479,10 @@ export default function ChordSheet({
                 const down = e.key === 'PageDown';
                 const atEdge = down ? el.scrollTop >= el.scrollHeight - el.clientHeight - 2 : el.scrollTop <= 2;
                 if (atEdge) { onPageEnd?.(down ? 1 : -1); return; }
-                if (scrolling && followMusic) setScrolling(false); // on reprend la main sur la vidéo
+                if (mode && mode !== 'manual') setMode(null); // on reprend la main
                 const top = el.scrollTop + (down ? 1 : -1) * Math.round(el.clientHeight * 0.85);
                 // pendant le défilement auto, saut net (il repart de là) ; sinon, glissé
-                if (scrolling) el.scrollTop = top;
+                if (mode === 'manual') el.scrollTop = top;
                 else el.scrollTo({ top, behavior: smoothScroll() });
             }
         };
@@ -443,15 +516,12 @@ export default function ChordSheet({
         : stepLabel;
 
     // ------------------------------------------------------------------ barre d'outils
-    // Écran bas ou téléphone : taille, métronome, capo et copie se replient
-    // derrière « Réglages », pour laisser la place aux paroles.
-    const folded = !stage && (showTools ? 'tight:animate-in tight:fade-in tight:duration-200' : 'tight:hidden');
-    const foldedActive = totalCapo > 0 || metro.running;
+    // Toujours entière ; sur téléphone, une seule ligne qu'on fait glisser.
     const toolbar = (
         <div
             className={cn(
-                'flex flex-wrap items-center gap-2',
-                stage && 'max-sm:flex-nowrap max-sm:overflow-x-auto sm:justify-center [scrollbar-width:none]'
+                'flex shrink-0 flex-wrap items-center gap-2 max-sm:flex-nowrap max-sm:overflow-x-auto [scrollbar-width:none]',
+                stage && 'sm:justify-center'
             )}
         >
             {(sheet.hasChords || declaredKey) && (
@@ -494,7 +564,7 @@ export default function ChordSheet({
                 </Pill>
             )}
 
-            <Pill className={cn(folded)}>
+            <Pill>
                 <IconBtn label="Texte plus petit" onClick={() => setSizeIdx((i) => Math.max(0, i - 1))} disabled={sizeIdx <= 0}>
                     <span className="text-[11px] font-bold">A</span>
                 </IconBtn>
@@ -530,29 +600,42 @@ export default function ChordSheet({
                 </Pill>
             )}
 
-            {/* sur téléphone en mode scène, le défilement passe en tête (la barre défile horizontalement) */}
-            <Pill className={cn(scrolling && 'border-signal/40', stage && 'max-sm:order-first')}>
-                <IconBtn
-                    label={scrolling ? 'Arrêter le défilement' : followMusic ? 'Défiler au rythme de la vidéo' : 'Défilement automatique'}
-                    onClick={toggleScroll}
-                    active={scrolling}
-                >
-                    {scrolling ? <Pause className="h-3.5 w-3.5" /> : <Play className="h-3.5 w-3.5" />}
-                    <span className="ml-1 hidden text-[11px] font-semibold sm:inline">{followMusic ? 'Suivre' : 'Défiler'}</span>
+            {/* sur téléphone, le défilement passe en tête (la barre glisse horizontalement) */}
+            <Pill className={cn(mode && 'border-signal/40', 'max-sm:order-first')}>
+                <IconBtn label={mode === 'manual' ? 'Arrêter le défilement' : 'Défiler à la vitesse choisie'} onClick={toggleManual} active={mode === 'manual'}>
+                    {mode === 'manual' ? <Pause className="h-3.5 w-3.5" /> : <Play className="h-3.5 w-3.5" />}
+                    <span className="ml-1 text-[11px] font-semibold">Défiler</span>
                 </IconBtn>
-                {musicMatch && (
+                <IconBtn
+                    label={mode === 'auto'
+                        ? (syncMap ? 'Arrêter (à la vitesse du chant)' : 'Arrêter (vitesse estimée d\'après la durée du morceau)')
+                        : 'Défiler tout de suite à la vitesse du morceau, sans musique : à lancer quand le chant commence'}
+                    onClick={toggleAuto}
+                    active={mode === 'auto'}
+                >
+                    {mode === 'auto' ? <Pause className="h-3.5 w-3.5" /> : <Timer className="h-3.5 w-3.5" />}
+                    <span className="ml-1 text-[11px] font-semibold">Auto{mode === 'auto' && !syncMap && !syncLoading ? ' ≈' : ''}</span>
+                </IconBtn>
+                {videoId && player && (
                     <IconBtn
-                        label={followPref
-                            ? (syncMap ? 'Calé sur la vidéo, ligne par ligne (paroles synchronisées) — cliquer pour une vitesse fixe' : 'Calé sur la vidéo — cliquer pour une vitesse fixe')
-                            : 'Caler le défilement sur la vidéo qui joue'}
-                        onClick={() => setFollowPref((f) => !f)}
-                        active={followPref}
+                        label={playing ? 'Mettre la musique en pause' : 'Écouter, avec les paroles synchronisées'}
+                        onClick={toggleMusic}
+                        active={playing}
                     >
-                        <AudioLines className="h-3.5 w-3.5" />
-                        {followMusic && syncMap && <span className="ml-1 hidden text-[10px] font-semibold sm:inline animate-in fade-in duration-300">Synchro</span>}
+                        {playing ? <Pause className="h-3.5 w-3.5" /> : <Headphones className="h-3.5 w-3.5" />}
+                        <span className="ml-1 text-[11px] font-semibold">Écouter</span>
                     </IconBtn>
                 )}
-                {followMusic && syncMap && (
+                {playing && (
+                    <IconBtn label={otherCut
+                        ? 'Ce clip n\'a pas la durée de la version album : les paroles peuvent être décalées. Mets le lien de la version album (« audio ») dans l\'onglet Écouter.'
+                        : 'Remettre les paroles sur ce qu\'on entend'} onClick={syncNow} active={mode === 'music'}>
+                        <AudioLines className="h-3.5 w-3.5" />
+                        <span className="ml-1 text-[11px] font-semibold">Synchro{otherCut ? ' ≈' : ''}</span>
+                    </IconBtn>
+                )}
+                <span className="mx-0.5 h-4 w-px bg-white/10" aria-hidden="true" />
+                {mode === 'music' ? (syncMap && (
                     <>
                         <IconBtn label="Paroles plus tôt (−0,5 s)" onClick={() => nudgeOffset(-0.5)}>
                             <Minus className="h-3 w-3" />
@@ -560,72 +643,83 @@ export default function ChordSheet({
                         <button
                             type="button"
                             onClick={() => setSyncOffset(0)}
-                            title="Décalage entre la vidéo et les paroles (cliquer pour remettre à zéro). Astuce : touche la ligne que tu entends chanter pour recaler d'un coup."
+                            title="Décalage entre la vidéo et les paroles, si le clip a une intro différente (cliquer pour remettre à zéro)"
                             aria-label={`Décalage des paroles : ${offsetLabel}. Remettre à zéro`}
-                            className={cn('min-w-[46px] rounded-md text-center font-mono text-[11px] transition-colors duration-300 hover:text-cream', resynced ? 'bg-signal/20 text-cream' : syncOffset ? 'text-signal' : 'text-muted-foreground')}
+                            className={cn('min-w-[46px] rounded-md text-center font-mono text-[11px] transition-colors hover:text-cream', syncOffset ? 'text-signal' : 'text-muted-foreground')}
                         >
                             {offsetLabel}
                         </button>
-                        <span className="sr-only" aria-live="polite">{resynced ? `Paroles recalées : ${offsetLabel}` : ''}</span>
                         <IconBtn label="Paroles plus tard (+0,5 s)" onClick={() => nudgeOffset(0.5)}>
                             <Plus className="h-3 w-3" />
                         </IconBtn>
                     </>
-                )}
-                {!followMusic && (
+                )) : (
                     <>
-                        <IconBtn label="Ralentir" onClick={() => setRateIdx((i) => Math.max(0, i - 1))} disabled={rateIdx <= 0}>
+                        <IconBtn label="Ralentir" onClick={() => faster(-1)} disabled={mode === 'auto' ? autoRate <= 50 : rateIdx <= 0}>
                             <Minus className="h-3 w-3" />
                         </IconBtn>
-                        <span className="min-w-[34px] text-center font-mono text-[11px] text-muted-foreground">×{rate}</span>
-                        <IconBtn label="Accélérer" onClick={() => setRateIdx((i) => Math.min(RATES.length - 1, i + 1))} disabled={rateIdx >= RATES.length - 1}>
+                        <span className="min-w-[38px] text-center font-mono text-[11px] text-muted-foreground">{mode === 'auto' ? `${Math.round(autoSpeed * 100)}%` : `×${rate}`}</span>
+                        <IconBtn label="Accélérer" onClick={() => faster(1)} disabled={mode === 'auto' ? autoRate >= 150 : rateIdx >= RATES.length - 1}>
                             <Plus className="h-3 w-3" />
                         </IconBtn>
                     </>
                 )}
             </Pill>
 
-            <Pill className={cn(metro.running && 'border-signal/40', folded)}>
+            <Pill className={cn(metro.running && 'border-signal/40')}>
                 <IconBtn
                     label={metro.running ? 'Arrêter le métronome' : `Métronome (${tempo} BPM)${bpm ? '' : ' — tempo du morceau inconnu, 100 par défaut'}`}
                     onClick={metro.toggle}
                     active={metro.running}
                 >
-                    <span className="flex items-center gap-1.5">
-                        {/* 4 points : le premier temps est accentué */}
-                        <span className="flex items-center gap-0.5" aria-hidden="true">
-                            {[0, 1, 2, 3].map((i) => (
-                                <span
-                                    key={i}
-                                    className={cn(
-                                        'h-1.5 w-1.5 rounded-full transition-[background-color,transform] duration-75',
-                                        metro.beat === i ? (i === 0 ? 'scale-125 bg-signal' : 'bg-cream') : 'bg-white/20'
-                                    )}
-                                />
-                            ))}
-                        </span>
-                        <span className={cn('font-mono text-[11px] font-semibold', !bpm && !metro.running && 'opacity-60')}>{tempo}</span>
+                    {/* 4 points : le premier temps est accentué */}
+                    <span className="flex items-center gap-0.5" aria-hidden="true">
+                        {[0, 1, 2, 3].map((i) => (
+                            <span
+                                key={i}
+                                className={cn(
+                                    'h-1.5 w-1.5 rounded-full transition-[background-color,transform] duration-75',
+                                    metro.beat === i ? (i === 0 ? 'scale-125 bg-signal' : 'bg-cream') : 'bg-white/20'
+                                )}
+                            />
+                        ))}
                     </span>
                 </IconBtn>
-                <IconBtn label="Tempo −4" onClick={() => setTempo((t) => Math.max(30, t - 4))} disabled={tempo <= 30}>
+                <IconBtn label="Tempo −1" onClick={() => setTempo((t) => clampBpm(t - 1))} disabled={tempo <= 30}>
                     <Minus className="h-3 w-3" />
                 </IconBtn>
-                <IconBtn label="Tempo +4" onClick={() => setTempo((t) => Math.min(300, t + 4))} disabled={tempo >= 300}>
+                <BpmInput value={tempo} onCommit={typeTempo} dim={!bpm} />
+                <IconBtn label="Tempo +1" onClick={() => setTempo((t) => clampBpm(t + 1))} disabled={tempo >= 300}>
                     <Plus className="h-3 w-3" />
                 </IconBtn>
                 {/* tempo ressenti deux fois plus lent ou plus rapide que celui trouvé */}
-                <IconBtn label={tempo >= 120 ? 'Moitié du tempo' : 'Double du tempo'} onClick={() => setTempo((t) => (t >= 120 ? Math.round(t / 2) : t * 2))}>
+                <IconBtn
+                    label={tempo >= 120 ? 'Compter deux fois moins de temps' : 'Compter deux fois plus de temps'}
+                    onClick={() => { const k = tempo >= 120 ? 0.5 : 2; setTempo(clampBpm(tempo * k)); setFeel(feel * k); }}
+                >
                     <span className="font-mono text-[10px]">{tempo >= 120 ? '÷2' : '×2'}</span>
                 </IconBtn>
                 {bpm && tempo !== bpm ? (
-                    <IconBtn label={`Revenir au tempo du morceau (${bpm})`} onClick={() => setTempo(bpm)}>
-                        <span className="font-mono text-[10px]">{Math.round((tempo / bpm) * 100)}%</span>
+                    <IconBtn label={`Revenir au tempo du morceau (${bpm})`} onClick={() => { setTempo(bpm); setFeel(1); }}>
+                        <RotateCcw className="h-3.5 w-3.5" />
                     </IconBtn>
                 ) : null}
+                {onSaveBpm && tempo !== (bpm || 100) && (
+                    <button
+                        type="button"
+                        onClick={saveBpm}
+                        disabled={savingBpm}
+                        className="ml-0.5 flex h-7 items-center gap-1 rounded-md bg-signal/15 px-2 text-[11px] font-semibold text-signal transition-colors hover:bg-signal/25"
+                        title="Enregistrer ce tempo : tout le groupe le verra"
+                    >
+                        {savingBpm ? <Loader2 className="h-3 w-3 animate-spin" /> : <Save className="h-3 w-3" />}
+                        Pour le groupe
+                    </button>
+                )}
             </Pill>
 
             {showChords ? (
-                <Pill className={cn(totalCapo > 0 && 'border-signal/30', folded)}>
+                <Pill className={cn(totalCapo > 0 && 'border-signal/30')}>
                     <IconBtn label="Capo une case plus bas" onClick={() => setCapoShift((n) => n - 1)} disabled={totalCapo <= 0}>
                         <Minus className="h-3 w-3" />
                     </IconBtn>
@@ -661,26 +755,7 @@ export default function ChordSheet({
             ) : null}
 
             {!stage && (
-                <button
-                    type="button"
-                    onClick={() => setShowTools((v) => !v)}
-                    aria-expanded={showTools}
-                    title="Taille du texte, métronome, capo, copie et impression"
-                    className={cn(
-                        'relative hidden h-9 shrink-0 items-center gap-1.5 rounded-lg border border-white/10 px-2.5 text-[11px] font-semibold transition-colors tight:flex pointer-coarse:h-11',
-                        showTools ? 'bg-white/[0.1] text-cream' : 'bg-white/[0.04] text-muted-foreground hover:text-cream'
-                    )}
-                >
-                    <SlidersHorizontal className="h-3.5 w-3.5" />
-                    Réglages
-                    {foldedActive && !showTools && (
-                        <span className="h-1.5 w-1.5 rounded-full bg-signal" title={totalCapo > 0 ? `Capo ${totalCapo}` : 'Métronome en marche'} />
-                    )}
-                </button>
-            )}
-
-            {!stage && (
-                <Pill className={cn('ml-auto', folded)}>
+                <Pill className="ml-auto">
                     <IconBtn
                         label={copied === 'ok' ? 'Grille copiée' : copied === 'error' ? 'Copie impossible ici' : 'Copier la grille en texte, telle qu\'affichée (WhatsApp, Discord, notes)'}
                         onClick={copySheet}
@@ -739,40 +814,10 @@ export default function ChordSheet({
         </PrintPortal>
     );
 
-    const sectionBar = sectionNav.length >= 2 && (
-        <nav
-            ref={navRef}
-            aria-label="Sections du morceau"
-            className={cn('relative flex shrink-0 items-center gap-1 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden', stage && 'px-5 pt-3 sm:px-10 md:px-16')}
-        >
-            {sectionNav.map((s) => (
-                <button
-                    key={s.i}
-                    type="button"
-                    data-nav={s.i}
-                    onClick={() => jumpTo(s.i)}
-                    aria-current={activeSec === s.i ? 'location' : undefined}
-                    title={`Aller à : ${s.label}`}
-                    className={cn(
-                        'flex shrink-0 items-center gap-1.5 rounded-full border px-2.5 font-medium transition-[color,background-color,border-color] duration-200',
-                        stage ? 'h-8 text-xs' : 'h-7 text-[11px]',
-                        activeSec === s.i
-                            ? 'border-signal/50 bg-signal/15 text-cream'
-                            : 'border-white/10 bg-white/[0.03] text-muted-foreground hover:border-white/20 hover:text-cream'
-                    )}
-                >
-                    <span className={cn('h-1.5 w-1.5 rounded-full', s.chorus ? 'bg-signal' : 'bg-muted-foreground/50')} aria-hidden="true" />
-                    {s.label}
-                </button>
-            ))}
-        </nav>
-    );
-
     if (stage) {
         return (
             <div className={cn('relative flex min-h-0 flex-1 flex-col', className)}>
-                {sectionBar}
-                <div ref={scrollRef} onClick={resyncAt} className={cn('min-h-0 flex-1 overflow-y-auto px-5 pb-24 pt-6 sm:px-10 md:px-16', tapClass)}>
+                <div ref={scrollRef} onClick={onTapLine} className={cn('min-h-0 flex-1 overflow-y-auto px-5 pb-24 pt-6 sm:px-10 md:px-16', tapClass)}>
                     <div className="mx-auto max-w-5xl">{grid}</div>
                 </div>
                 {/* commandes posées sous les paroles : elles n'en cachent aucune */}
@@ -835,10 +880,9 @@ export default function ChordSheet({
                 </div>
             </div>
             )}
-            {sectionBar}
             <div
                 ref={scrollRef}
-                onClick={resyncAt}
+                onClick={onTapLine}
                 className={cn(
                     'overflow-y-auto rounded-xl border border-white/10 bg-black/25 p-4 sm:p-5',
                     tapClass,
