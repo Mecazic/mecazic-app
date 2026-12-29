@@ -158,7 +158,7 @@ export function AuthProvider({ children }) {
         setGroups(data || []);
     };
 
-    const signUp = async (email, password, username, groupId) => {
+    const signUp = async (email, password, username) => {
         const { data, error } = await supabase.auth.signUp({
             email,
             password,
@@ -168,22 +168,6 @@ export function AuthProvider({ children }) {
         });
 
         if (error) throw error;
-
-        if (data.user && groupId) {
-            try {
-                await supabase
-                    .from('group_members')
-                    .insert({ user_id: data.user.id, group_id: groupId, role: 'member' });
-
-                // Keep legacy field updated for backward compatibility temporarily
-                await supabase
-                    .from('profiles')
-                    .update({ group_id: groupId })
-                    .eq('id', data.user.id);
-            } catch (err) {
-                console.error("Error adding joined group during signup:", err);
-            }
-        }
 
         return data;
     };

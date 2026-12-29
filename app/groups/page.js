@@ -16,7 +16,10 @@ import { localDay, isOver } from '@/lib/when';
 import { useNow } from '@/lib/refresh';
 import { GroupGridSkeleton } from '@/app/components/ui/skeletons';
 import { readCache, writeCache } from '@/lib/pagecache';
-import { isCreator, roleLabel, deleteGroup, deleteGroupPrompt } from '@/lib/groups';
+import {
+    isCreator, roleLabel, deleteGroup, deleteGroupPrompt,
+    requestToJoin, removeRequest, rejoinOwnGroup, leaveGroupText,
+} from '@/lib/groups';
 
 const GROUP_COLORS = [
     { color: '#8B5CF6', label: 'Violet' },
@@ -41,10 +44,12 @@ function GroupsView() {
     const cacheKey = user ? `groups:${user.id}` : '';
     const [groupMembers, setGroupMembers] = useState(() => readCache(cacheKey)?.members || {});
     const [groupReservations, setGroupReservations] = useState(() => readCache(cacheKey)?.reservations || {});
+    const [requests, setRequests] = useState(() => readCache(cacheKey)?.requests || []); // les miennes + celles reçues par mes groupes
+    const [joining, setJoining] = useState(null);
     const [loading, setLoading] = useState(() => !readCache(cacheKey));
     useEffect(() => {
-        if (!loading) writeCache(cacheKey, { members: groupMembers, reservations: groupReservations });
-    }, [cacheKey, loading, groupMembers, groupReservations]);
+        if (!loading) writeCache(cacheKey, { members: groupMembers, reservations: groupReservations, requests });
+    }, [cacheKey, loading, groupMembers, groupReservations, requests]);
     const { confirm, notice, confirmUi } = useConfirm();
     const now = useNow();
 
@@ -117,6 +122,10 @@ function GroupsView() {
                 if (gm.profiles) members[gm.group_id].push(gm.profiles);
             });
             setGroupMembers(members);
+
+            const { data: requestsData, error: reqError } = await supabase.from('group_requests').select('group_id, user_id');
+            if (reqError) console.error('Error fetching join requests:', reqError);
+            else setRequests(requestsData || []);
 
             const today = localDay();
             const { data: reservations, error: resError } = await supabase
@@ -192,41 +201,23 @@ function GroupsView() {
         }
     };
 
-    const handleJoinGroup = async (groupId) => {
-        try {
-            const { error: joinError } = await supabase
-                .from('group_members')
-                .insert({ user_id: user.id, group_id: groupId, role: 'member' });
-
-            if (joinError) {
-                if (joinError.code === '23505') {
-                    // Already a member, ignore
-                    return;
-                }
-                console.error('Erreur lors de la jonction:', joinError);
-                await notice({ title: 'Impossible de rejoindre le groupe', description: joinError.message });
-                return;
-            }
-
-            // Legacy field update — non-blocking
-            await supabase
-                .from('profiles')
-                .update({ group_id: groupId })
-                .eq('id', user.id);
-
-            await fetchProfile(user.id);
-            await fetchGroups();
-            await fetchData();
-        } catch (err) {
-            console.error('Exception handleJoinGroup:', err);
-            await notice({ title: 'Impossible de rejoindre le groupe', description: 'Erreur inattendue — réessaie.' });
-        }
+    // Demander à rejoindre, annuler sa demande, ou revenir dans son propre groupe
+    const handleJoinGroup = async (group) => {
+        const own = isCreator(group, user);
+        const pending = requests.some((r) => r.group_id === group.id && r.user_id === user.id);
+        const action = own ? rejoinOwnGroup : pending ? removeRequest : requestToJoin;
+        setJoining(group.id);
+        const failure = await action(group.id, user.id).catch(() => 'Erreur inattendue — réessaie.');
+        if (own) await fetchProfile(user.id);
+        await fetchData();
+        setJoining(null);
+        if (failure) await notice({ title: own ? 'Impossible de rejoindre le groupe' : 'Demande non enregistrée', description: failure });
     };
 
     const handleLeaveGroup = async (groupId, groupName) => {
         const ok = await confirm({
             title: `Quitter ${groupName || 'ce groupe'} ?`,
-            description: 'Tu ne pourras plus réserver la salle pour ce groupe (tu peux le rejoindre à nouveau plus tard).',
+            description: leaveGroupText(isCreator(groups.find((g) => g.id === groupId), user)),
             actionLabel: 'Quitter le groupe',
             destructive: true,
         });
@@ -307,7 +298,7 @@ function GroupsView() {
                     <div>
                         <div className="font-semibold text-cream">Tu n&apos;as pas encore de groupe</div>
                         <div className="text-sm text-muted-foreground">
-                            Rejoins un groupe existant ou crée le tien pour pouvoir réserver la salle.
+                            Demande à rejoindre un groupe ou crée le tien pour pouvoir réserver la salle.
                         </div>
                     </div>
                 </div>
@@ -422,6 +413,8 @@ function GroupsView() {
                         const members = groupMembers[group.id] || [];
                         const upcomingCount = (groupReservations[group.id] || []).filter((r) => !isOver(r, now)).length;
                         const isMyGroup = isMine(group);
+                        const requested = requests.some((r) => r.group_id === group.id && r.user_id === user.id);
+                        const received = isCreator(group, user) ? requests.filter((r) => r.group_id === group.id && r.user_id !== user.id).length : 0;
 
                         return (
                             <div
@@ -475,6 +468,7 @@ function GroupsView() {
 
                                 <p className="mt-auto pt-4 text-sm text-muted-foreground">
                                     <span className="text-cream">{members.length}</span> {members.length > 1 ? 'membres' : 'membre'}, <span className="text-cream">{upcomingCount}</span> {upcomingCount > 1 ? 'répétitions' : 'répétition'} à venir
+                                    {received > 0 && <span className="font-medium text-signal"> · {received} demande{received > 1 ? 's' : ''}</span>}
                                 </p>
 
                                 <div className="mt-3 flex items-center gap-2 *:relative *:z-10">
@@ -491,9 +485,11 @@ function GroupsView() {
                                         <Button
                                             variant="outline"
                                             size="sm"
-                                            onClick={() => handleJoinGroup(group.id)}
+                                            onClick={() => handleJoinGroup(group)}
+                                            disabled={joining === group.id}
+                                            title={requested ? 'Le créateur du groupe doit accepter ta demande' : undefined}
                                         >
-                                            Rejoindre
+                                            {isCreator(group, user) ? 'Rejoindre' : requested ? 'Demande envoyée · Annuler' : 'Demander à rejoindre'}
                                         </Button>
                                     )}
 

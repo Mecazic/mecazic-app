@@ -29,7 +29,7 @@ export default function LoginPage() {
                     setLoading(false);
                     return;
                 }
-                const data = await signUp(email, password, username, null);
+                const data = await signUp(email, password, username);
                 if (data?.session) {
                     setSuccess('Compte créé, tu es connecté.');
                 } else {

@@ -51,6 +51,25 @@ export default function Sidebar() {
         return () => window.removeEventListener('mz:concerts-changed', fetchUpcoming);
     }, [pathname, cacheKey]);
 
+    // Demandes reçues par les groupes que j'ai créés (la base ne montre que
+    // celles-là et les miennes, qu'on écarte)
+    const [pending, setPending] = useState(0);
+    const myId = profile?.id;
+    useEffect(() => {
+        if (!myId) return undefined;
+        const count = async () => {
+            const { count: n, error } = await supabase
+                .from('group_requests')
+                .select('user_id', { count: 'exact', head: true })
+                .neq('user_id', myId);
+            if (!error) setPending(n || 0);
+        };
+        count();
+        window.addEventListener('mz:requests-changed', count);
+        return () => window.removeEventListener('mz:requests-changed', count);
+    }, [pathname, myId]);
+    const pendingLabel = `${pending} demande${pending > 1 ? 's' : ''} pour rejoindre un groupe`;
+
     const mark = useRef(null);
     useLayoutEffect(() => {
         const el = mark.current;
@@ -98,6 +117,11 @@ export default function Sidebar() {
                                 )}
                                 <Icon className={cn('relative h-[18px] w-[18px]', active ? 'text-signal' : 'text-muted-foreground group-hover:text-cream')} />
                                 <span className="relative">{label}</span>
+                                {href === '/groups' && pending > 0 && (
+                                    <span title={pendingLabel} aria-label={pendingLabel} className="relative ml-auto flex h-5 min-w-5 items-center justify-center rounded-full bg-signal px-1.5 text-[11px] font-semibold tabular-nums text-primary-foreground">
+                                        {pending}
+                                    </span>
+                                )}
                             </Link>
                         );
                     })}
@@ -165,7 +189,14 @@ export default function Sidebar() {
                             href={href}
                             className={cn('flex min-w-20 flex-col items-center gap-0.5 rounded-lg px-3 py-1 text-[11px] font-medium transition-colors duration-150', active ? 'text-signal' : 'text-muted-foreground')}
                         >
-                            <Icon className="h-5 w-5" />
+                            <span className="relative">
+                                <Icon className="h-5 w-5" />
+                                {href === '/groups' && pending > 0 && (
+                                    <span aria-label={pendingLabel} className="absolute -right-2.5 -top-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-signal px-1 text-[10px] font-semibold tabular-nums text-primary-foreground">
+                                        {pending}
+                                    </span>
+                                )}
+                            </span>
                             <span>{label}</span>
                         </Link>
                     );

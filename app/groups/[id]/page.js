@@ -17,7 +17,7 @@ import StageMode from '@/app/components/StageMode';
 import { cn } from '@/lib/utils';
 import {
     Music, Users, CalendarDays, Pencil, ArrowLeft, Loader2, AlertTriangle, Mic2, ChevronRight, CalendarPlus, WifiOff, RotateCw,
-    Copy, Check, Maximize2, Trash2,
+    Copy, Check, Clock, Maximize2, Trash2, X,
 } from 'lucide-react';
 import { reservationsIcs, downloadIcs } from '@/lib/ics';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/app/components/ui/dialog';
@@ -32,7 +32,10 @@ import { readiness, rehearsalPlan, rehearsalText, rehearsalSectionLabel } from '
 import { formatDuration } from '@/lib/music';
 import { localDay, isOver } from '@/lib/when';
 import { collapseOut } from '@/lib/motion';
-import { isCreator, canEditSongs, roleLabel, setCanEditSongs, deleteGroup, deleteGroupPrompt } from '@/lib/groups';
+import { 
+    isCreator, canEditSongs, roleLabel, setCanEditSongs, deleteGroup, deleteGroupPrompt,
+    requestToJoin, removeRequest, acceptRequest, rejoinOwnGroup, leaveGroupText,
+} from '@/lib/groups';
 
 const GROUP_COLORS = [
     { color: '#8B5CF6', label: 'Violet' },
@@ -104,13 +107,15 @@ function GroupView() {
     const cached = readCache(cacheKey);
     const [group, setGroup] = useState(() => cached?.group || null);
     const [members, setMembers] = useState(() => cached?.members || []);
+    const [requests, setRequests] = useState(() => cached?.requests || []); // demandes : la mienne, ou toutes pour le créateur
+    const [answering, setAnswering] = useState(null);
     const [reservations, setReservations] = useState(() => cached?.reservations || []);
     const [gigs, setGigs] = useState(() => cached?.gigs || []); // prochains passages du groupe en concert
     const [repertoire, setRepertoire] = useState(() => cached?.repertoire || []);
     const [loading, setLoading] = useState(() => !cached);
     useEffect(() => {
-        if (!loading && group?.id === id) writeCache(cacheKey, { group, members, reservations, gigs, repertoire });
-    }, [cacheKey, loading, id, group, members, reservations, gigs, repertoire]);
+        if (!loading && group?.id === id) writeCache(cacheKey, { group, members, requests, reservations, gigs, repertoire });
+    }, [cacheKey, loading, id, group, members, requests, reservations, gigs, repertoire]);
     const [notFound, setNotFound] = useState(false);
     const [loadError, setLoadError] = useState(false); // réseau coupé au chargement (≠ groupe supprimé)
 
@@ -167,7 +172,7 @@ function GroupView() {
         if (!id) return;
         try {
             const today = localDay();
-            const [groupRes, membersRes, resaRes, repRes, gigsRes] = await Promise.all([
+            const [groupRes, membersRes, resaRes, repRes, gigsRes, requestsRes] = await Promise.all([
                 supabase.from('groups').select('*').eq('id', id).single(),
                 supabase.from('group_members').select('role, profiles(id, username)').eq('group_id', id),
                 supabase.from('reservations').select('*').eq('group_id', id).gte('date', today).order('date').order('start_time').limit(10),
@@ -175,6 +180,7 @@ function GroupView() {
                 supabase.from('concert_sets')
                     .select('id, start_time, duration_minutes, concerts(id, name, date, location), set_songs(id, title, duration_seconds, song_order)')
                     .eq('group_id', id),
+                supabase.from('group_requests').select('user_id, profiles(username)').eq('group_id', id).order('created_at'),
             ]);
 
             if (quiet && [groupRes, membersRes, resaRes, repRes, gigsRes].some((r) => r.error)) return;
@@ -196,6 +202,7 @@ function GroupView() {
             }
             setGroup((g) => keepSame(g, groupRes.data));
             setMembers((list) => keepSame(list, (membersRes.data || []).filter(m => m.profiles).map(m => ({ ...m.profiles, role: m.role }))));
+            if (!requestsRes.error) setRequests((list) => keepSame(list, requestsRes.data || []));
             setReservations((list) => keepSame(list, resaRes.data || []));
             setRepertoire((list) => keepSame(list, repRes.data || []));
             setGigs((list) => keepSame(list, (gigsRes.data || [])
@@ -216,6 +223,12 @@ function GroupView() {
     }, [user, fetchAll]);
     // retour sur l'onglet, téléphone rallumé, ou toutes les 2 min en répét'
     useRefreshOnReturn(() => fetchAll({ quiet: true }), { enabled: Boolean(user) && !loading && !notFound });
+
+    // Demande acceptée pendant que la page est ouverte : le profil suit (réservation, menu)
+    const joined = Boolean(user && profile?.groups && members.some((m) => m.id === user.id) && !profile.groups.some((g) => g.id === id));
+    useEffect(() => {
+        if (joined) fetchProfile(user.id);
+    }, [joined]); // eslint-disable-line react-hooks/exhaustive-deps
 
     // Prochaine répét' : quoi travailler (morceaux pas prêts des prochains
     // concerts, puis en cours, puis à apprendre)
@@ -243,6 +256,7 @@ function GroupView() {
 
     const isMyGroup = members.some((m) => m.id === user.id);
     const creator = isCreator(group, user);
+    const requested = requests.some((r) => r.user_id === user.id);
     // rôle lu dans la liste des membres : rafraîchie avec la page, l'autorisation
     // donnée par le créateur arrive sans se reconnecter
     const canSongs = canEditSongs(group, user, members.find((m) => m.id === user.id)?.role);
@@ -259,26 +273,29 @@ function GroupView() {
     };
 
     const handleJoin = async () => {
-        try {
-            const { error } = await supabase
-                .from('group_members')
-                .insert({ user_id: user.id, group_id: id, role: 'member' });
-            if (error && error.code !== '23505') {
-                await notice({ title: 'Impossible de rejoindre le groupe', description: error.message });
-                return;
-            }
-            await supabase.from('profiles').update({ group_id: id }).eq('id', user.id);
-            await fetchProfile(user.id);
-            await fetchAll();
-        } catch (err) {
-            console.error('Erreur join:', err);
+        const failure = await (creator ? rejoinOwnGroup(id, user.id) : requestToJoin(id, user.id))
+            .catch(() => 'Erreur inattendue — réessaie.');
+        if (failure) {
+            await notice({ title: creator ? 'Impossible de rejoindre le groupe' : 'Demande non envoyée', description: failure });
+            return;
         }
+        if (creator) await fetchProfile(user.id);
+        await fetchAll();
+    };
+
+    // Annuler sa demande, accepter ou refuser celle d'un autre
+    const answerRequest = async (action, userId) => {
+        setAnswering(userId);
+        const failure = await action(id, userId).catch(() => 'Erreur inattendue — réessaie.');
+        await fetchAll();
+        setAnswering(null);
+        if (failure) await notice({ title: 'Demande non traitée', description: failure });
     };
 
     const handleLeave = async () => {
         const ok = await confirm({
             title: `Quitter ${group?.name || 'ce groupe'} ?`,
-            description: 'Tu ne pourras plus réserver la salle pour ce groupe (tu peux le rejoindre à nouveau plus tard).',
+            description: leaveGroupText(creator),
             actionLabel: 'Quitter le groupe',
             destructive: true,
         });
@@ -490,13 +507,23 @@ function GroupView() {
                                     >
                                         Quitter le groupe
                                     </Button>
+                                ) : requested ? (
+                                    <Button
+                                        variant="outline"
+                                        onClick={() => answerRequest(removeRequest, user.id)}
+                                        disabled={answering === user.id}
+                                        title="Le créateur du groupe doit accepter ta demande"
+                                    >
+                                        <Clock className="h-4 w-4" />
+                                        Demande envoyée · Annuler
+                                    </Button>
                                 ) : (
                                     <Button
                                         className="text-white hover:opacity-90"
                                         style={{ backgroundColor: group.color }}
                                         onClick={handleJoin}
                                     >
-                                        Rejoindre ce groupe
+                                        {creator ? 'Rejoindre ce groupe' : 'Demander à rejoindre'}
                                     </Button>
                                 )}
                                 {creator && (
@@ -726,6 +753,41 @@ function GroupView() {
                                         </span>
                                     </h2>
                                 </div>
+                                {creator && requests.length > 0 && (
+                                    <div className="mb-4 flex flex-col gap-1 rounded-lg bg-panel px-3 py-2.5">
+                                        <span className={labelClass}>
+                                            {requests.length > 1 ? `${requests.length} demandes pour rejoindre` : 'Demande pour rejoindre'}
+                                        </span>
+                                        {requests.map((r) => {
+                                            const name = r.profiles?.username || 'Inconnu';
+                                            return (
+                                                <div key={r.user_id} className="flex items-center gap-3 py-1">
+                                                    <Avatar name={name} size={30} />
+                                                    <span className="min-w-0 flex-1 truncate font-medium text-cream" title={name}>{name}</span>
+                                                    <Button
+                                                        size="sm"
+                                                        onClick={() => answerRequest(acceptRequest, r.user_id)}
+                                                        disabled={Boolean(answering)}
+                                                        aria-label={`Accepter ${name}`}
+                                                    >
+                                                        Accepter
+                                                    </Button>
+                                                    <Button
+                                                        size="icon-sm"
+                                                        variant="ghost"
+                                                        className="-ml-1.5 text-muted-foreground hover:bg-vu/10 hover:text-vu"
+                                                        onClick={() => answerRequest(removeRequest, r.user_id)}
+                                                        disabled={Boolean(answering)}
+                                                        title="Refuser"
+                                                        aria-label={`Refuser ${name}`}
+                                                    >
+                                                        <X className="h-4 w-4" />
+                                                    </Button>
+                                                </div>
+                                            );
+                                        })}
+                                    </div>
+                                )}
                                 {members.length > 0 ? (
                                     <div className="flex flex-col gap-1">
                                         {members.map(m => (

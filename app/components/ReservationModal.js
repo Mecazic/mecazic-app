@@ -88,7 +88,7 @@ export default function ReservationModal({ slot, onClose, onCreated }) {
     const handleSubmit = async (e) => {
         e.preventDefault();
         if (!profile?.groups || profile.groups.length === 0) {
-            setError('Tu dois rejoindre un groupe avant de réserver.');
+            setError('Tu dois être membre d\'un groupe pour réserver.');
             return;
         }
         if (!groupId) {
