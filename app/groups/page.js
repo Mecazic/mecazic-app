@@ -12,10 +12,11 @@ import { Input } from '@/app/components/ui/input';
 import { Button } from '@/app/components/ui/button';
 import { useConfirm } from '@/app/components/ui/confirm-dialog';
 import { SafeImg } from '@/app/components/ui/safe-img';
-import { localDay } from '@/lib/when';
+import { localDay, isOver } from '@/lib/when';
+import { useNow } from '@/lib/refresh';
 import { GroupGridSkeleton } from '@/app/components/ui/skeletons';
 import { readCache, writeCache } from '@/lib/pagecache';
-import { isCreator, deleteGroup, deleteGroupPrompt } from '@/lib/groups';
+import { isCreator, roleLabel, deleteGroup, deleteGroupPrompt } from '@/lib/groups';
 
 const GROUP_COLORS = [
     { color: '#8B5CF6', label: 'Violet' },
@@ -45,6 +46,7 @@ function GroupsView() {
         if (!loading) writeCache(cacheKey, { members: groupMembers, reservations: groupReservations });
     }, [cacheKey, loading, groupMembers, groupReservations]);
     const { confirm, notice, confirmUi } = useConfirm();
+    const now = useNow();
 
     // Create group state
     const [showCreateGroup, setShowCreateGroup] = useState(false);
@@ -418,7 +420,7 @@ function GroupsView() {
                     {/* mes groupes d'abord */}
                     {[...groups].sort((a, b) => Number(isMine(b)) - Number(isMine(a))).map((group) => {
                         const members = groupMembers[group.id] || [];
-                        const upcomingCount = (groupReservations[group.id] || []).length;
+                        const upcomingCount = (groupReservations[group.id] || []).filter((r) => !isOver(r, now)).length;
                         const isMyGroup = isMine(group);
 
                         return (
@@ -461,7 +463,7 @@ function GroupsView() {
                                                     className="ml-auto flex shrink-0 items-center gap-1 text-xs text-muted-foreground"
                                                 >
                                                     <Check className="h-3.5 w-3.5 text-chart-3" />
-                                                    Membre
+                                                    {roleLabel(group, { id: user.id, role: profile.groups.find((g) => g.id === group.id)?.role })}
                                                 </span>
                                             )}
                                         </div>

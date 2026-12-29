@@ -509,7 +509,7 @@ export default function RepertoirePanel({
                         <p className="mt-1 max-w-sm text-sm text-muted-foreground">
                             {canAdd
                                 ? 'Tape un titre : pochette, durée et paroles sont récupérées automatiquement.'
-                                : 'Les membres du groupe peuvent ajouter leurs morceaux ici.'}
+                                : 'Le créateur du groupe et les membres qu\'il autorise peuvent ajouter des morceaux.'}
                         </p>
                     </div>
                     {canAdd && (

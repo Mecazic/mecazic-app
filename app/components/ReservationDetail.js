@@ -5,7 +5,7 @@ import { supabase } from '@/lib/supabase';
 import { useAuth } from '@/app/contexts/AuthContext';
 import { Tag, Users, CalendarDays, Clock, User, Trash2, CalendarPlus } from 'lucide-react';
 import { reservationIcs, downloadIcs } from '@/lib/ics';
-import { localDay } from '@/lib/when';
+import { isOver } from '@/lib/when';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/app/components/ui/dialog';
 import { Button } from '@/app/components/ui/button';
 import { useConfirm } from '@/app/components/ui/confirm-dialog';
@@ -29,6 +29,7 @@ export default function ReservationDetail({ reservation, onClose, onDeleted }) {
     const [deleteError, setDeleteError] = useState('');
     const { confirm, confirmUi } = useConfirm();
 
+    const over = isOver(reservation);
     const isAdmin = profile?.role === 'admin';
     const canDelete = isAdmin || user?.id === reservation.user_id;
 
@@ -100,6 +101,7 @@ export default function ReservationDetail({ reservation, onClose, onDeleted }) {
                         <span className="ml-2 font-medium text-xs text-muted-foreground">
                             ({durationLabels[reservation.duration]})
                         </span>
+                        {over && <span className="ml-2 rounded-full bg-white/[0.07] px-2 py-0.5 text-xs font-medium text-muted-foreground">Fini</span>}
                     </Row>
 
                     <Row icon={User} label="Réservé par">
@@ -114,7 +116,7 @@ export default function ReservationDetail({ reservation, onClose, onDeleted }) {
                 )}
 
                 <div className="mt-2 flex flex-wrap justify-end gap-2">
-                    {reservation.date >= localDay() && (
+                    {!over && (
                         <Button
                             variant="outline"
                             className="mr-auto"

@@ -5,7 +5,7 @@ import { useParams, useRouter, useSearchParams } from 'next/navigation';
 import Link from 'next/link';
 import { supabase } from '@/lib/supabase';
 import { readCache, writeCache } from '@/lib/pagecache';
-import { keepSame, firstChanged, useRefreshOnReturn } from '@/lib/refresh';
+import { keepSame, firstChanged, useNow, useRefreshOnReturn } from '@/lib/refresh';
 import { useAuth } from '@/app/contexts/AuthContext';
 import AppShell from '@/app/components/AppShell';
 import LoginPage from '@/app/login/LoginPage';
@@ -30,9 +30,9 @@ import { useConfirm } from '@/app/components/ui/confirm-dialog';
 import { useRepertoireV2, updateSong, deleteSong, readLocal, writeLocal, statusOf } from '@/lib/repertoire';
 import { readiness, rehearsalPlan, rehearsalText, rehearsalSectionLabel } from '@/lib/setlist';
 import { formatDuration } from '@/lib/music';
-import { localDay } from '@/lib/when';
+import { localDay, isOver } from '@/lib/when';
 import { collapseOut } from '@/lib/motion';
-import { isCreator, deleteGroup, deleteGroupPrompt } from '@/lib/groups';
+import { isCreator, canEditSongs, roleLabel, setCanEditSongs, deleteGroup, deleteGroupPrompt } from '@/lib/groups';
 
 const GROUP_COLORS = [
     { color: '#8B5CF6', label: 'Violet' },
@@ -130,9 +130,10 @@ function GroupView() {
             .order('start_time')
             .limit(200);
         if (error) { console.error('Export agenda :', error); return; }
-        if (!data?.length) return;
+        const upcoming = (data || []).filter((r) => !isOver(r));
+        if (!upcoming.length) return;
         const slug = (group?.name || 'groupe').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-zA-Z0-9]+/g, '-').replace(/^-|-$/g, '').toLowerCase();
-        const list = data.map((r) => ({ ...r, groups: { name: group?.name } }));
+        const list = upcoming.map((r) => ({ ...r, groups: { name: group?.name } }));
         downloadIcs(`repets-${slug}.ics`, reservationsIcs(list, { url: `${window.location.origin}/groups/${id}` }));
     };
     // /groups/<id>?song=<id> (recherche du haut) : la fiche du morceau s'ouvre
@@ -218,7 +219,11 @@ function GroupView() {
 
     // Prochaine répét' : quoi travailler (morceaux pas prêts des prochains
     // concerts, puis en cours, puis à apprendre)
-    const nextRehearsal = reservations[0] || null;
+    const now = useNow();
+    // à venir (en cours comprise), puis celles d'aujourd'hui déjà passées
+    const upcoming = useMemo(() => reservations.filter((r) => !isOver(r, now)), [reservations, now]);
+    const finished = useMemo(() => reservations.filter((r) => isOver(r, now)), [reservations, now]);
+    const nextRehearsal = upcoming[0] || null;
     const plan = useMemo(
         () => (v2 && nextRehearsal ? rehearsalPlan({ date: nextRehearsal.date, gigs, repertoire }) : null),
         [v2, nextRehearsal, gigs, repertoire]
@@ -236,11 +241,22 @@ function GroupView() {
 
     if (!user) return <LoginPage />;
 
-    const isMyGroup = profile?.groups?.some(g => g.id === id);
-    const myMembership = profile?.groups?.find(g => g.id === id);
-    const canEdit = profile?.role === 'admin'
-        || group?.created_by === user.id
-        || myMembership?.role === 'admin';
+    const isMyGroup = members.some((m) => m.id === user.id);
+    const creator = isCreator(group, user);
+    // rôle lu dans la liste des membres : rafraîchie avec la page, l'autorisation
+    // donnée par le créateur arrive sans se reconnecter
+    const canSongs = canEditSongs(group, user, members.find((m) => m.id === user.id)?.role);
+
+    const toggleSongs = async (member) => {
+        const allowed = !canEditSongs(group, member, member.role);
+        const setRole = (role) => setMembers((list) => list.map((m) => (m.id === member.id ? { ...m, role } : m)));
+        setRole(allowed ? 'editor' : 'member');
+        const failure = await setCanEditSongs(id, member.id, allowed).catch(() => 'Erreur inattendue — réessaie.');
+        if (failure) {
+            setRole(member.role);
+            await notice({ title: 'Autorisation non enregistrée', description: failure });
+        }
+    };
 
     const handleJoin = async () => {
         try {
@@ -456,11 +472,11 @@ function GroupView() {
                                 <h1 className="font-caps text-3xl uppercase leading-tight tracking-normal text-cream [overflow-wrap:anywhere]">{group.name}</h1>
                                 {group.description && <p className="mt-1 text-sm text-cream/85">{group.description}</p>}
                                 <p className="mt-1 text-sm text-muted-foreground">
-                                    {members.length} membre{members.length > 1 ? 's' : ''}, {repertoire.length} morceau{repertoire.length > 1 ? 'x' : ''}, {reservations.length} répétition{reservations.length > 1 ? 's' : ''} à venir
+                                    {members.length} membre{members.length > 1 ? 's' : ''}, {repertoire.length} morceau{repertoire.length > 1 ? 'x' : ''}, {upcoming.length} répétition{upcoming.length > 1 ? 's' : ''} à venir
                                 </p>
                             </div>
                             <div className="flex flex-wrap items-center gap-2 pt-3 sm:ml-auto">
-                                {canEdit && (
+                                {creator && (
                                     <Button variant="outline" onClick={openEdit}>
                                         <Pencil className="h-4 w-4" />
                                         Modifier
@@ -483,7 +499,7 @@ function GroupView() {
                                         Rejoindre ce groupe
                                     </Button>
                                 )}
-                                {isCreator(group, user) && (
+                                {creator && (
                                     <Button
                                         variant="ghost"
                                         size="icon"
@@ -507,9 +523,9 @@ function GroupView() {
                                 groupName={group.name}
                                 accent={group.color}
                                 v2={v2}
-                                canAdd={isMyGroup || canEdit}
-                                canModify={isMyGroup || canEdit}
-                                canDelete={canEdit}
+                                canAdd={canSongs}
+                                canModify={canSongs}
+                                canDelete={canSongs}
                                 highlightId={highlightId}
                                 onAdd={() => setShowAddSong(true)}
                                 onOpen={setSelectedSong}
@@ -593,7 +609,7 @@ function GroupView() {
                                         <CalendarDays className="h-4 w-4 text-signal" />
                                         Répétitions
                                     </h2>
-                                    {reservations.length > 0 && (
+                                    {upcoming.length > 0 && (
                                         <Button
                                             size="sm"
                                             variant="ghost"
@@ -607,11 +623,12 @@ function GroupView() {
                                 </div>
                                 {reservations.length > 0 ? (
                                     <div className="flex flex-col gap-2">
-                                        {reservations.map((r, i) => {
+                                        {[...upcoming, ...finished].map((r) => {
                                             const d = new Date(r.date + 'T00:00:00');
-                                            const withPlan = i === 0 && plan?.songs.length > 0;
+                                            const over = isOver(r, now);
+                                            const withPlan = r === nextRehearsal && plan?.songs.length > 0;
                                             const row = (
-                                                <div key={r.id} className={cn('flex items-center gap-3 rounded-lg bg-panel px-3 py-2.5', withPlan && 'rounded-b-none')}>
+                                                <div key={r.id} className={cn('flex items-center gap-3 rounded-lg bg-panel px-3 py-2.5', withPlan && 'rounded-b-none', over && 'opacity-60')}>
                                                     <span
                                                         className="flex w-9 shrink-0 flex-col items-center"
                                                     >
@@ -624,6 +641,7 @@ function GroupView() {
                                                             {dayNames[d.getDay()]} · {r.start_time.slice(0, 5)} → {getEndTime(r.start_time, r.duration)}
                                                         </span>
                                                     </span>
+                                                    {over && <span className="ml-auto shrink-0 rounded-full bg-white/[0.07] px-2 py-0.5 text-xs font-medium text-muted-foreground">Fini</span>}
                                                 </div>
                                             );
                                             if (!withPlan) return row;
@@ -714,10 +732,23 @@ function GroupView() {
                                             <div key={m.id} className="flex items-center gap-3 py-1.5">
                                                 <Avatar name={m.username} size={34} />
                                                 <span className="min-w-0 truncate font-medium text-cream">{m.username}</span>
-                                                {m.role === 'admin' && (
-                                                    <span className="ml-auto shrink-0 text-xs text-muted-foreground">
-                                                        Admin
-                                                    </span>
+                                                {creator && m.id !== user.id ? (
+                                                    <button
+                                                        type="button"
+                                                        role="switch"
+                                                        aria-checked={canEditSongs(group, m, m.role)}
+                                                        aria-label={`${m.username} peut modifier les morceaux`}
+                                                        title="Autoriser à ajouter et modifier les morceaux du groupe"
+                                                        onClick={() => toggleSongs(m)}
+                                                        className="group/sw ml-auto flex shrink-0 items-center gap-2 rounded-md py-1 text-xs text-muted-foreground outline-none transition-colors hover:text-cream focus-visible:ring-2 focus-visible:ring-ring/60"
+                                                    >
+                                                        Peut modifier
+                                                        <span className="flex h-5 w-9 items-center rounded-full bg-white/15 p-0.5 transition-colors duration-150 group-aria-checked/sw:bg-signal">
+                                                            <span className="h-4 w-4 rounded-full bg-cream transition-transform duration-150 group-aria-checked/sw:translate-x-4" />
+                                                        </span>
+                                                    </button>
+                                                ) : (
+                                                    <span className="ml-auto shrink-0 text-xs text-muted-foreground">{roleLabel(group, m)}</span>
                                                 )}
                                             </div>
                                         ))}
@@ -835,10 +866,10 @@ function GroupView() {
                             song={selectedSong}
                             accent={group.color}
                             v2={v2}
-                            canModify={isMyGroup || canEdit}
-                            canDelete={canEdit}
+                            canModify={canSongs}
+                            canDelete={canSongs}
                             transposeFor={transposeFor}
-                            onSaveTranspose={saveTranspose}
+                            onSaveTranspose={canSongs || !v2 ? saveTranspose : undefined}
                             saveLabel={v2 ? 'Pour le groupe' : 'Mémoriser'}
                             onUpdated={patchSong}
                             onDeleted={(songId) => setRepertoire((list) => list.filter((x) => x.id !== songId))}
@@ -856,7 +887,7 @@ function GroupView() {
                             onIndexChange={(index) => setStage((st) => ({ ...st, index }))}
                             onClose={() => setStage(null)}
                             transposeFor={transposeFor}
-                            onSaveTranspose={saveTranspose}
+                            onSaveTranspose={canSongs || !v2 ? saveTranspose : undefined}
                             saveLabel={v2 ? 'Pour le groupe' : 'Mémoriser'}
                             accent={group.color}
                         />

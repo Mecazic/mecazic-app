@@ -10,6 +10,7 @@ import ReservationModal from './ReservationModal';
 import ReservationDetail from './ReservationDetail';
 import { readCache, writeCache, clearCache } from '@/lib/pagecache';
 import { smoothScroll } from '@/lib/motion';
+import { isOver } from '@/lib/when';
 
 // Réservations d'une semaine (lundi → dimanche), pour le cache et le préchargement
 const weekKey = (monday) => `resa:${ymd(monday)}`;
@@ -315,6 +316,7 @@ export default function Calendar() {
                                             // Créneaux courts (≤30 min ≈ 26 px) : trop bas pour afficher
                                             // groupe + horaire → on les déploie au survol pour tout révéler.
                                             const isShort = r.duration < 60;
+                                            const over = isOver(r, now);
                                             return isReservationStart(r, hour) && (
                                                 <button
                                                     key={r.id}
@@ -325,7 +327,7 @@ export default function Calendar() {
                                                         // (sinon ils « poppent » après le slide de la grille).
                                                         !loading && 'animate-in fade-in duration-200',
                                                         // Réservation passée : atténuée (régression du opacity-40 retiré de la cellule).
-                                                        past && 'opacity-45',
+                                                        over && 'opacity-55',
                                                         isShort && 'hover:h-[58px]! hover:overflow-visible hover:shadow-lg hover:shadow-black/40'
                                                     )}
                                                     style={{
@@ -341,12 +343,13 @@ export default function Calendar() {
                                                         <span className="flex items-center gap-1 truncate text-[10px] font-semibold leading-tight text-cream group-hover/clip:hidden">
                                                             <span className="h-1.5 w-1.5 shrink-0 rounded-full" style={{ backgroundColor: color }} />
                                                             <span className="truncate">{r.groups?.name || r.title}</span>
-                                                            <span className="ml-auto shrink-0 font-normal text-cream/75 tabular-nums">{r.start_time.slice(0, 5)}</span>
+                                                            <span className="ml-auto shrink-0 font-normal text-cream/75 tabular-nums">{over ? 'Fini' : r.start_time.slice(0, 5)}</span>
                                                         </span>
                                                     )}
                                                     <span className={cn('flex items-center gap-1 truncate text-[11px] font-semibold leading-tight text-cream', isShort && 'hidden group-hover/clip:flex')}>
                                                         <span className="h-1.5 w-1.5 shrink-0 rounded-full" style={{ backgroundColor: color }} />
                                                         <span className="truncate">{r.title}</span>
+                                                        {over && <span className="ml-auto shrink-0 font-medium">Fini</span>}
                                                     </span>
                                                     <span className={cn('truncate text-[11px] leading-tight text-cream/70', isShort && 'hidden group-hover/clip:block')}>{r.groups?.name}</span>
                                                     <span className={cn('relative mt-auto text-[11px] text-cream/75 tabular-nums', isShort && 'hidden group-hover/clip:block')}>

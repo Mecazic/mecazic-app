@@ -16,7 +16,7 @@ import { setlistText, playedKey, moveItem, matchRepertoire, readiness, songClock
 import SortableRows from './SortableRows';
 import { concertIcs, programText, downloadIcs } from '@/lib/ics';
 import { cn } from '@/lib/utils';
-import { localDay, dayLabel } from '@/lib/when';
+import { localDay, dayLabel, isOver } from '@/lib/when';
 import { collapseOut } from '@/lib/motion';
 import { ProgrammeSkeleton } from '@/app/components/ui/skeletons';
 import Link from 'next/link';
@@ -26,6 +26,7 @@ import {
     MoreHorizontal, Printer, Copy, Check, AlertTriangle, GripVertical, CalendarPlus, CalendarClock, BookOpen,
 } from 'lucide-react';
 import { useRepertoireV2, tempoOf, transposeOf, saveTransposeOf, statusOf, useKeyName } from '@/lib/repertoire';
+import { canEditSongs } from '@/lib/groups';
 import { keepSame, keepSameMap, useRefreshOnReturn } from '@/lib/refresh';
 
 import { Button } from '@/app/components/ui/button';
@@ -56,6 +57,11 @@ export default function ConcertDetail({ concert, onBack, onRefresh, groups, user
     const isAdmin = profile?.role === 'admin';
     // Les membres d'un groupe gèrent eux-mêmes son passage et sa setlist (la RLS l'autorise déjà).
     const canManage = (set) => isAdmin || (profile?.groups || []).some((g) => g.id === set?.group_id);
+    // Le répertoire, lui, est réservé au créateur du groupe et aux membres qu'il autorise.
+    const canSongs = (groupId) => {
+        const g = (profile?.groups || []).find((x) => x.id === groupId) || (groups || []).find((x) => x.id === groupId);
+        return canEditSongs(g, user, g?.role);
+    };
     const { confirm, notice, confirmUi } = useConfirm();
 
     useEffect(() => {
@@ -499,7 +505,7 @@ export default function ConcertDetail({ concert, onBack, onRefresh, groups, user
                                                             </div>
                                                             {concert.date >= localDay() && (() => {
                                                                 // Prochaine répét' du groupe (réservations de la salle)
-                                                                const list = rehearsals[set.group_id] || [];
+                                                                const list = (rehearsals[set.group_id] || []).filter((r) => !isOver(r));
                                                                 const next = list[0];
                                                                 return (
                                                                     <div className="mt-1 flex flex-wrap items-center gap-x-1.5 text-xs text-muted-foreground">
@@ -693,7 +699,7 @@ export default function ConcertDetail({ concert, onBack, onRefresh, groups, user
                                                                             {(() => {
                                                                                 const rep = matchSong(set, song);
                                                                                 if (!rep) {
-                                                                                    return canManage(set) ? (
+                                                                                    return canManage(set) && canSongs(set.group_id) ? (
                                                                                         <button
                                                                                             type="button"
                                                                                             onClick={() => setRepAdd({ set, song })}
@@ -866,7 +872,7 @@ export default function ConcertDetail({ concert, onBack, onRefresh, groups, user
                     onIndexChange={(index) => setStage((st) => ({ ...st, index }))}
                     onClose={() => setStage(null)}
                     transposeFor={(song) => transposeOf(song, v2)}
-                    onSaveTranspose={async (song, steps) => {
+                    onSaveTranspose={v2 && !canSongs(stage.songs[stage.index]?.group_id) ? undefined : async (song, steps) => {
                         if (String(song.id).startsWith('set-')) return;
                         await saveTransposeOf(song, steps, v2);
                         setStage((st) => st && ({ ...st, songs: st.songs.map((x) => (x.id === song.id ? { ...x, transpose: steps } : x)) }));
