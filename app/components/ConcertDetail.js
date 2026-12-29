@@ -25,7 +25,7 @@ import {
     Pencil, Trash2, Music, MessageSquare, Mic2, ListMusic, Maximize2, PenLine,
     MoreHorizontal, Printer, Copy, Check, AlertTriangle, GripVertical, CalendarPlus, CalendarClock, BookOpen,
 } from 'lucide-react';
-import { useRepertoireV2, transposeOf, saveTransposeOf, statusOf, useKeyName } from '@/lib/repertoire';
+import { useRepertoireV2, tempoOf, transposeOf, saveTransposeOf, statusOf, useKeyName } from '@/lib/repertoire';
 import { keepSame, keepSameMap, useRefreshOnReturn } from '@/lib/refresh';
 
 import { Button } from '@/app/components/ui/button';
@@ -226,7 +226,8 @@ export default function ConcertDetail({ concert, onBack, onRefresh, groups, user
 
     // Lignes de setlist enrichies du répertoire (tonalité jouée, BPM, capo, statut)
     const itemsFor = (set) => (songs[set.id] || []).map((song) => {
-        const rep = matchSong(set, song);
+        const found = matchSong(set, song);
+        const rep = found ? { ...found, bpm: tempoOf(found) } : found;
         return { song, rep, key: rep ? playedKey(rep, transposeOf(rep, v2)) : '' };
     });
 
@@ -240,7 +241,7 @@ export default function ConcertDetail({ concert, onBack, onRefresh, groups, user
             lyrics: r?.lyrics || '',
             song_key: r?.song_key || '',
             capo: r?.capo || 0,
-            bpm: r?.bpm || null,
+            bpm: tempoOf(r),
             steps: r ? transposeOf(r, v2) : 0,
             note: [ss.assignments && `Qui joue quoi : ${ss.assignments}`, ss.notes].filter(Boolean).join(' — '),
         };

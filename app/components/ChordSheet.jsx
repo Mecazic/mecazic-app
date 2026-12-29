@@ -587,7 +587,7 @@ export default function ChordSheet({
 
             <Pill className={cn(metro.running && 'border-signal/40', folded)}>
                 <IconBtn
-                    label={metro.running ? 'Arrêter le métronome' : `Métronome (${tempo} BPM)${bpm ? '' : ' — tempo non renseigné, 100 par défaut'}`}
+                    label={metro.running ? 'Arrêter le métronome' : `Métronome (${tempo} BPM)${bpm ? '' : ' — tempo du morceau inconnu, 100 par défaut'}`}
                     onClick={metro.toggle}
                     active={metro.running}
                 >
@@ -612,6 +612,10 @@ export default function ChordSheet({
                 </IconBtn>
                 <IconBtn label="Tempo +4" onClick={() => setTempo((t) => Math.min(300, t + 4))} disabled={tempo >= 300}>
                     <Plus className="h-3 w-3" />
+                </IconBtn>
+                {/* tempo ressenti deux fois plus lent ou plus rapide que celui trouvé */}
+                <IconBtn label={tempo >= 120 ? 'Moitié du tempo' : 'Double du tempo'} onClick={() => setTempo((t) => (t >= 120 ? Math.round(t / 2) : t * 2))}>
+                    <span className="font-mono text-[10px]">{tempo >= 120 ? '÷2' : '×2'}</span>
                 </IconBtn>
                 {bpm && tempo !== bpm ? (
                     <IconBtn label={`Revenir au tempo du morceau (${bpm})`} onClick={() => setTempo(bpm)}>

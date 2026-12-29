@@ -12,7 +12,7 @@ import { ChevronLeft, ChevronRight, X, Maximize2, Minimize2, Play, Keyboard, Mus
 import ChordSheet from '@/app/components/ChordSheet';
 import { usePlayer } from '@/app/contexts/PlayerContext';
 import { youtubeId } from '@/lib/youtube';
-import { useCover, statusOf } from '@/lib/repertoire';
+import { useCover, useTempo, statusOf } from '@/lib/repertoire';
 import { cn } from '@/lib/utils';
 
 function useWakeLock(active) {
@@ -43,6 +43,7 @@ export default function StageMode({ songs, index, onIndexChange, onClose, transp
     const rootRef = useRef(null);
     const swipe = useRef(null); // départ du balayage horizontal (avant tout return : règle des hooks)
     const cover = useCover(song);
+    const bpm = useTempo(song);
     useWakeLock(true);
 
     const go = useCallback((d) => {
@@ -173,7 +174,7 @@ export default function StageMode({ songs, index, onIndexChange, onClose, transp
                         <div className="truncate font-caps text-xl uppercase leading-tight text-cream sm:text-2xl">{song.title}</div>
                         <div className="flex min-w-0 items-center gap-2 text-xs text-muted-foreground">
                             <span className="truncate">{song.artist}</span>
-                            {song.bpm ? <span className="shrink-0 font-mono">{song.artist ? '· ' : ''}{song.bpm} BPM</span> : null}
+                            {bpm ? <span className="shrink-0 font-mono">{song.artist ? '· ' : ''}{bpm} BPM</span> : null}
                             {status && (
                                 <span className="hidden items-center gap-1 sm:inline-flex">
                                     · <span className="h-1.5 w-1.5 rounded-full" style={{ backgroundColor: status.color }} /> {status.short}
@@ -270,7 +271,7 @@ export default function StageMode({ songs, index, onIndexChange, onClose, transp
                         songKey={song.song_key}
                         capo={song.capo}
                         duration={song.duration_seconds}
-                        bpm={song.bpm}
+                        bpm={bpm}
                         transpose={transposeFor ? transposeFor(song) : song.transpose || 0}
                         onSaveTranspose={onSaveTranspose ? (steps) => onSaveTranspose(song, steps) : undefined}
                         saveLabel={saveLabel}

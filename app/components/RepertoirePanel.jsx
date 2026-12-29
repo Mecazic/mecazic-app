@@ -10,7 +10,7 @@ import {
 } from 'lucide-react';
 import { Button } from '@/app/components/ui/button';
 import StatusPill from '@/app/components/StatusPill';
-import { useCover, useKeyName, useLocalState, STATUSES, statusOf, transposeOf } from '@/lib/repertoire';
+import { tempoOf, useCover, useTempo, useKeyName, useLocalState, STATUSES, statusOf, transposeOf } from '@/lib/repertoire';
 import PrintSongbook from '@/app/components/PrintSongbook';
 import { formatDuration, findLyrics } from '@/lib/music';
 import { youtubeId } from '@/lib/youtube';
@@ -42,6 +42,7 @@ function totalLabel(seconds) {
 // mémorisée : en tapant dans la recherche, seules les lignes qui changent sont redessinées
 const SongRow = memo(function SongRow({ song, index, accent, v2, canModify, canDelete, highlight, snippet, onOpen, onStage, onPlay, onStatusChange, onDelete }) {
     const cover = useCover(song, { persist: canModify });
+    const bpm = useTempo(song, { persist: canModify });
     const vid = youtubeId(song.youtube_url);
     const lyrics = Boolean(song.lyrics?.trim());
     const chords = hasChordsIn(song.lyrics);
@@ -81,9 +82,9 @@ const SongRow = memo(function SongRow({ song, index, accent, v2, canModify, canD
                     <span className="truncate text-sm font-semibold text-cream">{song.title}</span>
                     <span className="flex min-w-0 items-center gap-1.5 text-xs text-muted-foreground">
                         <span className="truncate">{song.artist || 'Compo du groupe'}</span>
-                        {(song.song_key || song.bpm) && (
+                        {(song.song_key || bpm) && (
                             <span className="hidden shrink-0 font-mono text-[11px] text-muted-foreground/80 md:inline">
-                                {song.song_key ? `· ${keyName(song.song_key)}` : ''}{song.bpm ? ` · ${song.bpm} bpm` : ''}
+                                {song.song_key ? `· ${keyName(song.song_key)}` : ''}{bpm ? ` · ${bpm} bpm` : ''}
                             </span>
                         )}
                     </span>

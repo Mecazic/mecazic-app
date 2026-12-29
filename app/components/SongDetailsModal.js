@@ -25,7 +25,7 @@ import { usePlayer } from '@/app/contexts/PlayerContext';
 import { youtubeId } from '@/lib/youtube';
 import { findLyrics, formatDuration, parseDuration } from '@/lib/music';
 import { chordName, parseSheet, transposeKey, soundingKey } from '@/lib/chords';
-import { updateSong, deleteSong, useCover, useKeyName } from '@/lib/repertoire';
+import { updateSong, deleteSong, useCover, useTempo, useKeyName } from '@/lib/repertoire';
 import { chordsPage, readPasted } from '@/lib/chordsource';
 import { cn } from '@/lib/utils';
 import { useSlider } from '@/lib/motion';
@@ -92,6 +92,7 @@ export default function SongDetailsModal({
     const keyName = useKeyName(); // tonalités dans la notation choisie (Do Ré Mi ou C D E)
     const { play, current } = usePlayer();
     const cover = useCover(song, { persist: canModify });
+    const bpm = useTempo(song, { persist: canModify }); // saisi par le groupe, sinon trouvé sur internet
 
     useEffect(() => { setSong(initialSong); }, [initialSong]);
     // la fenêtre s'ouvre d'abord (animation fluide), la grille suit juste après
@@ -243,6 +244,10 @@ export default function SongDetailsModal({
             notes: song.notes || '',
         });
     }, [song]);
+    // tempo trouvé après l'ouverture : il remplit le champ s'il est encore vide
+    useEffect(() => {
+        if (bpm) setInfo((i) => (i && !i.bpm ? { ...i, bpm: String(bpm) } : i));
+    }, [bpm, song]);
     const [infoError, setInfoError] = useState('');
     const [infoSaved, setInfoSaved] = useState(false);
     const [savingInfo, setSavingInfo] = useState(false);
@@ -343,7 +348,7 @@ export default function SongDetailsModal({
                                         </span>
                                     )
                                 ) : null}
-                                {song.bpm ? <span className={metaChip} title="Tempo"><Gauge className="h-3 w-3" />{song.bpm} BPM</span> : null}
+                                {bpm ? <span className={metaChip} title={song.bpm ? 'Tempo' : 'Tempo trouvé sur internet'}><Gauge className="h-3 w-3" />{bpm} BPM</span> : null}
                                 {song.capo ? <span className={cn(metaChip, 'text-signal')}>Capo {song.capo}</span> : null}
                             </div>
                         </div>
@@ -469,7 +474,7 @@ export default function SongDetailsModal({
                                     songKey={song.song_key}
                                     capo={song.capo}
                                     duration={song.duration_seconds}
-                                    bpm={song.bpm}
+                                    bpm={bpm}
                                     title={song.title}
                                     artist={song.artist}
                                     transpose={transpose}
@@ -678,7 +683,8 @@ export default function SongDetailsModal({
                                     </>
                                 ) : (
                                     <p className="self-end text-xs leading-relaxed text-muted-foreground sm:col-span-1">
-                                        Tonalité, tempo, capo et notes arrivent avec la prochaine mise à jour de la base de données.
+                                        {bpm ? <span className="mb-1 block text-sm text-cream">Tempo : <span className="font-mono">{bpm}</span> BPM</span> : null}
+                                        Tonalité, tempo modifiable, capo et notes arrivent avec la prochaine mise à jour de la base de données.
                                     </p>
                                 )}
                                 <div className="flex items-center justify-end gap-3 sm:col-span-2">
@@ -700,7 +706,7 @@ export default function SongDetailsModal({
                                     ['Artiste', song.artist || '—'],
                                     ['Durée', formatDuration(song.duration_seconds)],
                                     ['Tonalité', keyName(song.song_key) || '—'],
-                                    ['Tempo', song.bpm ? `${song.bpm} BPM` : '—'],
+                                    ['Tempo', bpm ? `${bpm} BPM` : '—'],
                                     ['Capodastre', song.capo ? `Case ${song.capo}` : 'Sans capo'],
                                 ].map(([k, v]) => (
                                     <div key={k}><dt className={labelClass}>{k}</dt><dd className="mt-1 text-cream">{v}</dd></div>
